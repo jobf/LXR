@@ -1,0 +1,301 @@
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+    --bg:       #111;
+    --surface:  #1c1c1c;
+    --card:     #242424;
+    --border:   #333;
+    --accent:   #e06c2a;
+    --accent2:  #6ca8e0;
+    --text:     #ddd;
+    --muted:    #777;
+    --radius:   6px;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Courier New', monospace;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+/* ── Header ── */
+
+header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+header h1 {
+    font-size: 15px;
+    letter-spacing: 2px;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-right: 8px;
+    white-space: nowrap;
+}
+
+#status {
+    font-size: 11px;
+    color: var(--muted);
+    margin-left: auto;
+}
+
+select {
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px 8px;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+button {
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 5px 12px;
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.1s, border-color 0.1s;
+}
+
+button:hover { background: #2e2e2e; border-color: var(--accent); }
+button:disabled { opacity: 0.4; cursor: default; }
+button:disabled:hover { background: var(--card); border-color: var(--border); }
+
+#btn-connect { border-color: var(--accent); color: var(--accent); }
+#btn-runstop { border-color: var(--accent2); color: var(--accent2); }
+
+input[type="number"] {
+    width: 60px;
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 4px 6px;
+    font-family: inherit;
+    font-size: 12px;
+    text-align: center;
+}
+
+label {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+/* ── Main layout ── */
+
+main {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 1400px;
+}
+
+/* ── Voice sections ── */
+
+details {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+summary {
+    padding: 10px 14px;
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--accent);
+    cursor: pointer;
+    user-select: none;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+summary::before {
+    content: '▶';
+    font-size: 9px;
+    transition: transform 0.15s;
+    color: var(--muted);
+}
+
+details[open] > summary::before { transform: rotate(90deg); }
+
+summary:hover { background: var(--card); }
+
+.voice-body {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+/* ── Parameter groups ── */
+
+.group {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+}
+
+.group h3 {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 8px;
+}
+
+.param-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 8px;
+}
+
+/* ── Individual param ── */
+
+.param {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.param-label {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.param-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.param-row input[type="range"] {
+    flex: 1;
+    height: 4px;
+    -webkit-appearance: none;
+    appearance: none;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+}
+
+.param-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+}
+
+.param-row input[type="range"]::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: none;
+    cursor: pointer;
+}
+
+.param-value {
+    font-size: 11px;
+    color: var(--text);
+    width: 28px;
+    text-align: right;
+    flex-shrink: 0;
+}
+
+/* ── Toggle buttons ── */
+
+.toggle-btn {
+    width: 100%;
+    padding: 4px 0;
+    font-size: 11px;
+    border-color: var(--border);
+}
+
+.toggle-btn.active {
+    background: #2a1f0e;
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* ── Track settings table ── */
+
+.track-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+}
+
+.track-table th {
+    color: var(--muted);
+    font-weight: normal;
+    text-align: center;
+    padding: 4px 6px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+}
+
+.track-table td {
+    text-align: center;
+    padding: 5px 4px;
+    border-bottom: 1px solid #1e1e1e;
+    color: var(--muted);
+}
+
+.track-table td:first-child {
+    text-align: left;
+    padding-left: 0;
+    white-space: nowrap;
+}
+
+.mute-btn {
+    width: 36px;
+    padding: 3px 0;
+    font-size: 11px;
+    border-color: var(--border);
+}
+
+.mute-btn.muted {
+    background: #1f0a0a;
+    border-color: #c0392b;
+    color: #c0392b;
+}
+
+.track-num {
+    width: 48px;
+    text-align: center;
+}
+
+.track-sel {
+    width: 56px;
+    font-size: 11px;
+    padding: 2px 4px;
+}
