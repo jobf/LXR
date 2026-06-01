@@ -35,6 +35,8 @@
 #ifndef MIDIUART_H_
 #define MIDIUART_H_
 
+#include "MidiMessages.h"
+
 #define ACK 1
 #define NACK -1
 

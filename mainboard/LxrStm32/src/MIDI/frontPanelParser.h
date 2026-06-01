@@ -53,4 +53,7 @@ void frontParser_updateTrackLeds(const uint8_t trackNr, uint8_t patternNr);
 void frontParser_updateSubStepLeds(const uint8_t trackNr, uint8_t patternNr);
 void frontParser_uncacheVoice(uint8_t voice);
 
+/* Dispatch a front-panel message directly (used by front panel SysEx path) */
+void frontParser_dispatchMsg(uint8_t status, uint8_t d1, uint8_t d2);
+
 #endif /* FRONTPANELPARSER_H_ */

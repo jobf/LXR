@@ -36,6 +36,7 @@
 
 #include "MidiParser.h"
 #include "MidiNoteNumbers.h"
+#include "frontPanelSysex.h"
 #include "DrumVoice.h"
 #include "Snare.h"
 #include "config.h"
@@ -179,6 +180,11 @@ MidiMsg midiMsg_tmp;				// buffer message where the incoming data is stored
 static uint8_t parserState = IGNORE;	// state of the parser state machine. Set to what it's expecting next
 									// we set it to ignore initially so that any random data we get before
 									// a valid msg header is ignored
+
+/* Accumulation buffer for front panel SysEx messages: mfr_id + cmd + d1 + d2 = 4 bytes */
+#define FPS_SYSEX_BUF_LEN 8
+static uint8_t fps_sysexBuf[FPS_SYSEX_BUF_LEN];
+static uint8_t fps_sysexLen = 0;
 
 //-----------------------------------------------------------
 //takes a midi value from 0 to 127 and return +/- 50 cent detune factor
@@ -3647,14 +3653,19 @@ void midiParser_parseUartData(unsigned char data)
             case SYSEX_START: // get into sysex receive mode. any more bytes received until this status changes are considered
             		  // to be sysex data. we still need to parse this sysex start, in case we are routing it
                parserState = SYSEX_DATA;
+               fps_sysexLen = 0;
                midiMsg_tmp.bits.length=0;
                goto parseMsg; // we will still parse it in case we are doing a passthru
             case SYSEX_END:	  // get out of sysex mode
                if(parserState==SYSEX_DATA) {
+                  /* dispatch front panel SysEx if mfr ID matches and length is exactly right */
+                  if (fps_sysexLen == 4 && fps_sysexBuf[0] == FPS_MFR_ID)
+                     fps_dispatchSysEx(fps_sysexBuf[1], fps_sysexBuf[2], fps_sysexBuf[3]);
+                  fps_sysexLen = 0;
                   parserState=MIDI_STATUS;
                   midiMsg_tmp.bits.length=0;
                   goto parseMsg; // we will still parse it in case we are doing a passthru
-               } 
+               }
                else {
                // spurious sysex end msg received. ignore it
                }
@@ -3709,6 +3720,8 @@ void midiParser_parseUartData(unsigned char data)
             midiMsg_tmp.data2 = data;
             goto parseMsg; // message complete
          case SYSEX_DATA: // we are in sysex mode
+            if (fps_sysexLen < FPS_SYSEX_BUF_LEN)
+               fps_sysexBuf[fps_sysexLen++] = data;
             midiMsg_tmp.bits.sysxbyte=1;
             midiMsg_tmp.status = data; // status will contain the sysex byte
             midiMsg_tmp.bits.length=0;

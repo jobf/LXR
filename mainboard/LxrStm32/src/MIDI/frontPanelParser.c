@@ -38,6 +38,7 @@
 #include "frontPanelParser.h"
 #include "MidiMessages.h"
 #include "MidiParser.h"
+#include "frontPanelSysex.h"
 #include "sequencer.h"
 #include "Uart.h"
 #include "SD_Manager.h"
@@ -56,6 +57,16 @@ static void frontParser_handleMidiMessage();
 static void frontParser_handleSysexData(unsigned char data);
 static void frontParser_handleSeqCC();
 
+/* Send a 3-byte message to the front panel and mirror to MIDI SysEx if
+ * fps_mode is active. All outbound front-panel responses must use this
+ * instead of three individual uart_sendFrontpanelByte calls. */
+static void frontPanel_send3(uint8_t status, uint8_t d1, uint8_t d2)
+{
+    uart_sendFrontpanelByte(status);
+    uart_sendFrontpanelByte(d1);
+    uart_sendFrontpanelByte(d2);
+    fps_mirror(status, d1, d2);
+}
 
 #define VOICE_PARAM_LENGTH 36
 static uint8_t voice1presetMask[VOICE_PARAM_LENGTH]={1,8,9,20,      37,43,49,50,   62,70,74,78,  82,83,88,94,   102,108,115,121,     128,134,137,143,    149,155,161,167,    173,179,185,191,    197,203,209,215}; 
@@ -79,6 +90,16 @@ uint8_t frontParser_activeFrontTrack=0;
 uint8_t frontParser_sysexActive=0;
 /** used to collect 2 7 bit messages and combine them to a 14 bit message*/
 uint16_t frontParser_twoByteData=0;
+
+/* Entry point for the front panel SysEx inbound path - sets frontParser_midiMsg
+ * and dispatches through the normal message handler. */
+void frontParser_dispatchMsg(uint8_t status, uint8_t d1, uint8_t d2)
+{
+    frontParser_midiMsg.status = status;
+    frontParser_midiMsg.data1  = d1;
+    frontParser_midiMsg.data2  = d2;
+    frontParser_handleMidiMessage();
+}
 
 uint8_t frontParser_sysexBuffer[16];
 
@@ -243,9 +264,7 @@ void frontParser_updateTrackLeds(const uint8_t trackNr, uint8_t patternNr)
             }
          }
          
-         uart_sendFrontpanelByte(FRONT_STEP_LED_STATUS_BYTE);
-         uart_sendFrontpanelByte((uint8_t)(FRONT_LED_SEQ_MAIN_ONE+k));
-         uart_sendFrontpanelByte(ledByte);
+         frontPanel_send3(FRONT_STEP_LED_STATUS_BYTE, (uint8_t)(FRONT_LED_SEQ_MAIN_ONE+k), ledByte);
          
          ledByte = 0x00;
       }
@@ -269,12 +288,10 @@ void frontParser_updateSubStepLeds(const uint8_t trackNr, uint8_t patternNr)
       }
    }
       
-   uart_sendFrontpanelByte(FRONT_STEP_LED_STATUS_BYTE);
-   uart_sendFrontpanelByte(FRONT_LED_SEQ_SUB_STEP_LOWER);
-   uart_sendFrontpanelByte(ledByte);
-      
+   frontPanel_send3(FRONT_STEP_LED_STATUS_BYTE, FRONT_LED_SEQ_SUB_STEP_LOWER, ledByte);
+
    ledByte = 0x00;
-      
+
    for(i=0;i<4;i++)
    {
       if(seq_isStepActive(trackNr,(start+4+i),patternNr))
@@ -282,9 +299,7 @@ void frontParser_updateSubStepLeds(const uint8_t trackNr, uint8_t patternNr)
          ledByte |= (0x01<<i);
       }
    }
-   uart_sendFrontpanelByte(FRONT_STEP_LED_STATUS_BYTE);
-   uart_sendFrontpanelByte(FRONT_LED_SEQ_SUB_STEP_UPPER);
-   uart_sendFrontpanelByte(ledByte);
+   frontPanel_send3(FRONT_STEP_LED_STATUS_BYTE, FRONT_LED_SEQ_SUB_STEP_UPPER, ledByte);
 }
 
 //------------------------------------------------------
@@ -784,9 +799,7 @@ static void frontParser_handleMidiMessage()
                break;
          
             case FRONT_SAMPLE_COUNT:
-               uart_sendFrontpanelByte(SAMPLE_CC);
-               uart_sendFrontpanelByte(FRONT_SAMPLE_COUNT);
-               uart_sendFrontpanelByte(sampleMemory_getNumSamples());
+               frontPanel_send3(SAMPLE_CC, FRONT_SAMPLE_COUNT, sampleMemory_getNumSamples());
                break;
          
             default:
@@ -969,9 +982,7 @@ static void frontParser_handleMidiMessage()
          //if step active send led on message to front
             if(seq_isMainStepActive(voiceNr, stepNr, patternNr))
             {
-               uart_sendFrontpanelByte(FRONT_STEP_LED_STATUS_BYTE);
-               uart_sendFrontpanelByte(FRONT_LED_SEQ_BUTTON);
-               uart_sendFrontpanelByte(stepNr*8);
+               frontPanel_send3(FRONT_STEP_LED_STATUS_BYTE, FRONT_LED_SEQ_BUTTON, stepNr*8);
             }
          }
          break;
@@ -1042,14 +1053,10 @@ static void frontParser_handleMidiMessage()
                   frontParser_updateTrackLeds(trackNr, patternNr);
                
                //send track length back
-                  uart_sendFrontpanelByte(FRONT_SEQ_CC);
-                  uart_sendFrontpanelByte(FRONT_SEQ_TRACK_LENGTH);
-                  uart_sendFrontpanelByte(seq_getTrackLength(trackNr));
-               
+                  frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_TRACK_LENGTH, seq_getTrackLength(trackNr));
+
                // **PATROT send track rotation value back
-                  uart_sendFrontpanelByte(FRONT_SEQ_CC);
-                  uart_sendFrontpanelByte(FRONT_SEQ_TRACK_ROTATION);
-                  uart_sendFrontpanelByte(seq_getTrackRotation(trackNr));
+                  frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_TRACK_ROTATION, seq_getTrackRotation(trackNr));
                
                }
                break;
@@ -1078,13 +1085,8 @@ static void frontParser_handleSeqCC()
    
       case FRONT_SEQ_REQUEST_PATTERN_PARAMS:
       /* send back bar change and next pattern params from requested pattern*/
-         uart_sendFrontpanelByte(FRONT_SEQ_CC);
-         uart_sendFrontpanelByte(FRONT_SEQ_SET_PAT_BEAT);
-         uart_sendFrontpanelByte(seq_patternSet.seq_patternSettings[frontParser_shownPattern].changeBar);
-      
-         uart_sendFrontpanelByte(FRONT_SEQ_CC);
-         uart_sendFrontpanelByte(FRONT_SEQ_SET_PAT_NEXT);
-         uart_sendFrontpanelByte(seq_patternSet.seq_patternSettings[frontParser_shownPattern].nextPattern);
+         frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_SET_PAT_BEAT, seq_patternSet.seq_patternSettings[frontParser_shownPattern].changeBar);
+         frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_SET_PAT_NEXT, seq_patternSet.seq_patternSettings[frontParser_shownPattern].nextPattern);
       
       
          break;
@@ -1292,25 +1294,11 @@ static void frontParser_handleSeqCC()
          break;
    
       case FRONT_SEQ_REQUEST_EUKLID_PARAMS:
-         uart_sendFrontpanelByte(FRONT_SEQ_CC);
-         uart_sendFrontpanelByte(FRONT_SEQ_EUKLID_LENGTH);
-         uart_sendFrontpanelByte(euklid_getLength(frontParser_midiMsg.data2));
-      
-         uart_sendFrontpanelByte(FRONT_SEQ_CC);
-         uart_sendFrontpanelByte(FRONT_SEQ_EUKLID_STEPS);
-         uart_sendFrontpanelByte(euklid_getSteps(frontParser_midiMsg.data2));
-      
-         uart_sendFrontpanelByte(FRONT_SEQ_CC);
-         uart_sendFrontpanelByte(FRONT_SEQ_EUKLID_ROTATION);
-         uart_sendFrontpanelByte(euklid_getRotation(frontParser_midiMsg.data2));
-         
-         uart_sendFrontpanelByte(FRONT_SEQ_CC);
-         uart_sendFrontpanelByte(FRONT_SEQ_EUKLID_SUBSTEP_ROTATION);
-         uart_sendFrontpanelByte(euklid_getSubStepRotation(frontParser_midiMsg.data2));
-         
-         uart_sendFrontpanelByte(FRONT_SEQ_CC);
-         uart_sendFrontpanelByte(FRONT_SEQ_TRACK_SCALE);
-         uart_sendFrontpanelByte(seq_getTrackScale(frontParser_midiMsg.data2));
+         frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_EUKLID_LENGTH,          euklid_getLength(frontParser_midiMsg.data2));
+         frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_EUKLID_STEPS,           euklid_getSteps(frontParser_midiMsg.data2));
+         frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_EUKLID_ROTATION,        euklid_getRotation(frontParser_midiMsg.data2));
+         frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_EUKLID_SUBSTEP_ROTATION,euklid_getSubStepRotation(frontParser_midiMsg.data2));
+         frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_TRACK_SCALE,            seq_getTrackScale(frontParser_midiMsg.data2));
          break;
    
       case FRONT_SEQ_SET_SHOWN_PATTERN:
@@ -1322,15 +1310,10 @@ static void frontParser_handleSeqCC()
       case FRONT_SEQ_SET_ACTIVE_TRACK:
          if ( (frontParser_activeTrack==frontParser_midiMsg.data2)&&(!seq_isRunning()) )
             seq_triggerVoice(frontParser_activeTrack, seq_rollVelocity, seq_rollNote);
-            
+
          frontParser_activeTrack = frontParser_midiMsg.data2;
-         uart_sendFrontpanelByte(FRONT_SEQ_CC);
-         uart_sendFrontpanelByte(FRONT_SEQ_TRACK_ROTATION);
-         uart_sendFrontpanelByte(seq_getTrackRotation(frontParser_activeTrack));
-         
-         uart_sendFrontpanelByte(FRONT_SEQ_CC);
-         uart_sendFrontpanelByte(FRONT_SEQ_TRANSPOSE);
-         uart_sendFrontpanelByte(seq_transpose_voiceAmount[frontParser_activeTrack]);
+         frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_TRACK_ROTATION, seq_getTrackRotation(frontParser_activeTrack));
+         frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_TRANSPOSE,      seq_transpose_voiceAmount[frontParser_activeTrack]);
          
          break;
    
@@ -1339,18 +1322,13 @@ static void frontParser_handleSeqCC()
          
          
          /* send back probability, volume and note nr*/
-            uart_sendFrontpanelByte(FRONT_SEQ_CC);
-            uart_sendFrontpanelByte(FRONT_SEQ_VOLUME);
-            uart_sendFrontpanelByte(seq_patternSet.seq_subStepPattern[frontParser_shownPattern][frontParser_activeTrack][frontParser_midiMsg.data2].volume&STEP_VOLUME_MASK);
-         
-            uart_sendFrontpanelByte(FRONT_SEQ_CC);
-            uart_sendFrontpanelByte(FRONT_SEQ_NOTE);
-            uart_sendFrontpanelByte(seq_patternSet.seq_subStepPattern[frontParser_shownPattern][frontParser_activeTrack][frontParser_midiMsg.data2].note);
-         
-            uart_sendFrontpanelByte(FRONT_SEQ_CC);
-            uart_sendFrontpanelByte(FRONT_SEQ_PROB);
-            uart_sendFrontpanelByte(seq_patternSet.seq_subStepPattern[frontParser_shownPattern][frontParser_activeTrack][frontParser_midiMsg.data2].prob);
-         
+            frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_VOLUME,
+               seq_patternSet.seq_subStepPattern[frontParser_shownPattern][frontParser_activeTrack][frontParser_midiMsg.data2].volume&STEP_VOLUME_MASK);
+            frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_NOTE,
+               seq_patternSet.seq_subStepPattern[frontParser_shownPattern][frontParser_activeTrack][frontParser_midiMsg.data2].note);
+            frontPanel_send3(FRONT_SEQ_CC, FRONT_SEQ_PROB,
+               seq_patternSet.seq_subStepPattern[frontParser_shownPattern][frontParser_activeTrack][frontParser_midiMsg.data2].prob);
+
          //send back automation params
          // --AS **AUTOM subtract one for differing offsets when parameter is < 128
             uint8_t hi,lo;
@@ -1361,18 +1339,15 @@ static void frontParser_handleSeqCC()
                dest--;
             hi = dest>>7;
             lo = dest&0x7f;
-            uart_sendFrontpanelByte(FRONT_SET_P1_DEST);
-            uart_sendFrontpanelByte(hi);
-            uart_sendFrontpanelByte(lo);
-         
+            frontPanel_send3(FRONT_SET_P1_DEST, hi, lo);
+
             uint8_t val = seq_patternSet.seq_subStepPattern[frontParser_shownPattern]
             									   [frontParser_activeTrack]
             									   [frontParser_midiMsg.data2].param1Val;
             hi = val>>7;
             lo = val&0x7f;
-            uart_sendFrontpanelByte(FRONT_SET_P1_VAL);
-            uart_sendFrontpanelByte(hi);
-            uart_sendFrontpanelByte(lo);
+            frontPanel_send3(FRONT_SET_P1_VAL, hi, lo);
+
          // --AS **AUTOM subtract one for differing offsets
             dest = seq_patternSet.seq_subStepPattern[frontParser_shownPattern]
                							[frontParser_activeTrack]
@@ -1381,18 +1356,14 @@ static void frontParser_handleSeqCC()
                dest--;
             hi = dest>>7;
             lo = dest&0x7f;
-            uart_sendFrontpanelByte(FRONT_SET_P2_DEST);
-            uart_sendFrontpanelByte(hi);
-            uart_sendFrontpanelByte(lo);
-         
+            frontPanel_send3(FRONT_SET_P2_DEST, hi, lo);
+
             val = seq_patternSet.seq_subStepPattern[frontParser_shownPattern]
                						   [frontParser_activeTrack]
                						   [frontParser_midiMsg.data2].param2Val;
             hi = val>>7;
             lo = val&0x7f;
-            uart_sendFrontpanelByte(FRONT_SET_P2_VAL);
-            uart_sendFrontpanelByte(hi);
-            uart_sendFrontpanelByte(lo);
+            frontPanel_send3(FRONT_SET_P2_VAL, hi, lo);
          
          
          
