@@ -65,7 +65,6 @@ static void frontPanel_send3(uint8_t status, uint8_t d1, uint8_t d2)
     uart_sendFrontpanelByte(status);
     uart_sendFrontpanelByte(d1);
     uart_sendFrontpanelByte(d2);
-    fps_mirror(status, d1, d2);
 }
 
 #define VOICE_PARAM_LENGTH 36

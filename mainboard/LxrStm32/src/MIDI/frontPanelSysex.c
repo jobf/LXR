@@ -43,25 +43,6 @@ void fps_sendSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
 }
 
 //------------------------------------------------------
-void fps_mirror(uint8_t frontStatus, uint8_t d1, uint8_t d2)
-{
-    if (!fps_mode) return;
-
-    uint8_t cmd;
-    switch (frontStatus)
-    {
-        case FRONT_STEP_LED_STATUS_BYTE: cmd = FPS_STEP_LED;    break;
-        case FRONT_SEQ_CC:               cmd = FPS_SEQ_CC;      break;
-        case FRONT_SET_P1_DEST:          cmd = FPS_SET_P1_DEST; break;
-        case FRONT_SET_P2_DEST:          cmd = FPS_SET_P2_DEST; break;
-        case FRONT_SET_P1_VAL:           cmd = FPS_SET_P1_VAL;  break;
-        case FRONT_SET_P2_VAL:           cmd = FPS_SET_P2_VAL;  break;
-        default: return;
-    }
-    fps_sendSysEx(cmd, d1, d2);
-}
-
-//------------------------------------------------------
 void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
 {
     if (cmd == FPS_MODE)

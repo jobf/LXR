@@ -48,11 +48,6 @@ extern uint8_t fps_mode;
 /* Send one SysEx message on the MIDI output port */
 void fps_sendSysEx(uint8_t cmd, uint8_t d1, uint8_t d2);
 
-/* Called by frontPanel_send3() - mirrors a front-panel response to MIDI SysEx
- * when fps_mode is non-zero. frontStatus is the raw front-panel status byte
- * (may be > 0x7F); it is mapped to the appropriate FPS_* cmd_type internally. */
-void fps_mirror(uint8_t frontStatus, uint8_t d1, uint8_t d2);
-
 /* Called by MidiParser when a complete front panel SysEx message arrives */
 void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2);
 
