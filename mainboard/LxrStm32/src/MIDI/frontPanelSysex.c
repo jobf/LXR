@@ -9,18 +9,37 @@
 #include "MidiMessages.h"
 #include "MidiParser.h"
 #include "frontPanelParser.h"
+#include "../Hardware/USB/usb_manager.h"
+#include "../globals.h"
+#include "../Sequencer/sequencer.h"
 
 uint8_t fps_mode = 0;
+
+/* Dump state: 0=idle, 1-127=CC range, 128-254=CC2 range, 255=send done signal */
+static uint8_t fps_dumpIdx = 0;
 
 //------------------------------------------------------
 void fps_sendSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
 {
+    /* DIN MIDI */
     uart_sendMidiByte(SYSEX_START);
     uart_sendMidiByte(FPS_MFR_ID);
     uart_sendMidiByte(cmd);
     uart_sendMidiByte(d1);
     uart_sendMidiByte(d2);
     uart_sendMidiByte(SYSEX_END);
+
+    /* USB MIDI: pack as two 4-byte USB MIDI event packets.
+     * Packet 1 — CIN 0x04 (SysEx start): F0 MFR cmd
+     * Packet 2 — CIN 0x07 (SysEx end, 3 bytes): d1 d2 F7 */
+    usb_sendByte(0x04);
+    usb_sendByte(SYSEX_START);
+    usb_sendByte(FPS_MFR_ID);
+    usb_sendByte(cmd);
+    usb_sendByte(0x07);
+    usb_sendByte(d1);
+    usb_sendByte(d2);
+    usb_sendByte(SYSEX_END);
 }
 
 //------------------------------------------------------
@@ -53,7 +72,8 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
 
     if (cmd == FPS_STATE_DUMP)
     {
-        fps_sendStateDump();
+        if (!seq_voicesLoading)
+            fps_sendStateDump();
         return;
     }
 
@@ -83,18 +103,46 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
 //------------------------------------------------------
 void fps_sendStateDump(void)
 {
-    uint16_t i;
+    /* Flush any voices whose params are cached but not yet applied, so the
+     * shadow copy (midiParser_originalCcValues) reflects the current preset. */
+    for (uint8_t v = 0; v < 7; v++) {
+        if (seq_newVoiceAvailable & (1 << v)) {
+            frontParser_uncacheVoice(v);
+            seq_newVoiceAvailable &= ~(1 << v);
+        }
+    }
+    fps_dumpIdx = 1;
+}
 
-    /* CC sound params (indices 1-127 in midiParser_originalCcValues).
-     * d1 is 0-based param number (i-1) matching front panel encoding. */
-    for (i = 1; i < 128; i++)
-        fps_sendSysEx(FPS_CC, (uint8_t)(i - 1), midiParser_originalCcValues[i]);
+/* SysTick runs at 4000 Hz (0.25 ms/tick). USB IN polls at 1 ms intervals.
+ * Sending faster than one message per USB frame causes usb_flushMidi() to
+ * cancel in-flight DMA transfers before the host can read them, dropping
+ * dump messages. Wait at least 4 ticks (1 ms) between sends. */
+#define FPS_DUMP_TICKS 4
 
-    /* CC2 extended params (indices 128-254).
-     * d1 is 0-based offset from 128 (i-128). */
-    for (i = 128; i < 255; i++)
-        fps_sendSysEx(FPS_CC2, (uint8_t)(i - 128), midiParser_originalCcValues[i]);
+//------------------------------------------------------
+void fps_tick(void)
+{
+    if (fps_dumpIdx == 0) return;
 
-    /* Signal that the dump is complete */
-    fps_sendSysEx(FPS_STATE_DUMP, 0, 0);
+    static uint32_t fps_lastDumpTick = 0;
+    if (systick_ticks - fps_lastDumpTick < FPS_DUMP_TICKS) return;
+    fps_lastDumpTick = systick_ticks;
+
+    if (fps_dumpIdx <= 127) {
+        fps_sendSysEx(FPS_CC,
+                      (uint8_t)(fps_dumpIdx - 1),
+                      midiParser_originalCcValues[fps_dumpIdx]);
+    } else if (fps_dumpIdx <= 254) {
+        fps_sendSysEx(FPS_CC2,
+                      (uint8_t)(fps_dumpIdx - 128),
+                      midiParser_originalCcValues[fps_dumpIdx]);
+    } else {
+        /* fps_dumpIdx == 255: all params sent, signal done */
+        fps_sendSysEx(FPS_STATE_DUMP, 0, 0);
+        fps_dumpIdx = 0;
+        return;
+    }
+
+    fps_dumpIdx++;
 }

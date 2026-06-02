@@ -61,6 +61,7 @@
 
 #include "usb_manager.h"
 #include "MidiParser.h"
+#include "frontPanelSysex.h"
 
 #include "TriggerOut.h"
 #include <string.h>
@@ -280,6 +281,9 @@ int main(void)
 		if(usb_getMidi(&msg)) {
 			midiParser_parseMidiMessage(msg);
 		}
+
+		//drain one pending FPS state-dump message per tick (avoids FIFO/USB buffer overflow)
+		fps_tick();
 
 		//generate next sample if no valid sample is present
 		if(bCurrentSampleValid!= SAMPLE_VALID)

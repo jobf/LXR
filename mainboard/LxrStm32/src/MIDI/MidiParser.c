@@ -1301,6 +1301,27 @@ void midiParser_parseMidiMessage(MidiMsg msg)
    if(msg.bits.sysxbyte)
       return; // no further action needed. we don't interpret sysex data right now
 
+   /* Dispatch FPS SysEx received via USB.
+    * USB MIDI delivers our 6-byte SysEx (F0 MFR cmd d1 d2 F7) as two packets:
+    *   pkt1: status=F0  data1=MFR  data2=cmd
+    *   pkt2: status=d1  data1=d2   data2=F7
+    * Track across calls with a static pending flag. */
+   if (msg.bits.source == midiSourceUSB) {
+       static uint8_t fpsPending = 0;
+       static uint8_t fpsPendingCmd = 0;
+       if (msg.status == SYSEX_START && msg.data1 == FPS_MFR_ID) {
+           fpsPending = 1;
+           fpsPendingCmd = msg.data2;
+           return;
+       }
+       if (fpsPending && msg.data2 == SYSEX_END) {
+           fps_dispatchSysEx(fpsPendingCmd, msg.status, msg.data1);
+           fpsPending = 0;
+           return;
+       }
+       fpsPending = 0;
+   }
+
 // --AS FILT filter messages here. Filter inline below to be more optimal
 // we are interested in the low nibble since we are Rx here
 

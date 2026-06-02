@@ -815,16 +815,15 @@ static void frontParser_handleMidiMessage()
             // message is for loading voice, or if all voices loading, always hold message
             if(seq_voicesLoading)
             {
-               uint8_t paramNr=frontParser_midiMsg.data1;
                // fix offset between front an cortex
                // front params start at 1, cortex at 2 (because of midi in mod wheel==0x1
                // correct parameter number offset
                frontParser_midiMsg.data1 += 1;
-               
+
                //because hh slope on front is 127 and on cortex is 0 wrap data1 at 127
                frontParser_midiMsg.data1 &= 0x7f;
-               
-               
+
+               uint8_t paramNr=frontParser_midiMsg.data1;
                midi_midiCache[paramNr]=frontParser_midiMsg;
                midi_midiCacheAvailable[paramNr]=1;
                // message is cached for voice release. 

@@ -56,7 +56,10 @@ void fps_mirror(uint8_t frontStatus, uint8_t d1, uint8_t d2);
 /* Called by MidiParser when a complete front panel SysEx message arrives */
 void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2);
 
-/* Dump all sound parameter values as SysEx messages, then send FPS_STATE_DUMP done */
+/* Trigger a state dump; the actual send is spread across fps_tick() calls */
 void fps_sendStateDump(void);
+
+/* Call once per main-loop iteration to drain the pending state dump one message at a time */
+void fps_tick(void);
 
 #endif /* FRONTPANELSYSEX_H_ */
