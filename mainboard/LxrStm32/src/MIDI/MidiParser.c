@@ -3810,3 +3810,8 @@ void midiParser_setFilter(uint8_t is_tx, uint8_t value)
       midiParser_txRxFilter = (value & 0x0F) | (midiParser_txRxFilter & 0xF0);
 
 }
+
+uint8_t midiParser_getRouting(void)
+{
+   return midiParser_routing.value;
+}

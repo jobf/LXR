@@ -6,6 +6,8 @@ const FPS_CC2       = 0x02;
 const FPS_SEQ_CC    = 0x03;
 const FPS_SET_BPM   = 0x04;
 const FPS_LFO_TARGET = 0x05;
+const FPS_TRACK_LEN  = 0x10;
+const FPS_MIDI_CHAN   = 0x11;
 const FPS_STATE_DUMP = 0x7F;
 
 const SYSEX_START = 0xF0;
@@ -18,6 +20,10 @@ class FPSMidi {
         this.output = null;
         this.onParam = null;       // (paramNr, value) called on incoming FPS_CC/CC2
         this.onLfoTarget = null;   // (lfoNr, dest) called on incoming FPS_LFO_TARGET (lfoNr 0-based)
+        this.onSeqCC = null;       // (subCmd, d2) called on incoming FPS_SEQ_CC
+        this.onBpm = null;         // (bpm) called on incoming FPS_SET_BPM
+        this.onTrackLen = null;    // (trackNr, length) called on incoming FPS_TRACK_LEN
+        this.onMidiChan = null;    // (trackNr, channel) called on incoming FPS_MIDI_CHAN (channel 0=off)
         this.onDumpDone = null;    // () called when FPS_STATE_DUMP done arrives
         this.onConnectionChange = null;
     }
@@ -107,25 +113,17 @@ class FPSMidi {
         this._send(FPS_SEQ_CC, muted ? 0x09 : 0x0a, trackNr & 0x7F);
     }
 
-    // Sets active track then sends length — only way to target a specific track.
-    setTrackLength(trackNr, length) {
-        this._send(FPS_SEQ_CC, 0x15, trackNr & 0x7F);
-        this._send(FPS_SEQ_CC, 0x26, length & 0x7F);
+    setTrackLen(trackNr, length) {
+        this._send(FPS_TRACK_LEN, trackNr & 0x7F, length & 0x7F);
     }
 
-    // d2 encoding: (trackNr << 4) | (channel 0-15)
+    // channel: 0=off, 1-16. trackNr: 0-6 per-track, 7=global.
     setMidiChan(trackNr, channel) {
-        this._send(FPS_SEQ_CC, 0x2d, ((trackNr & 0x07) << 4) | (channel & 0x0F));
+        this._send(FPS_MIDI_CHAN, trackNr & 0x7F, channel & 0x7F);
     }
 
-    // Global MIDI channel uses trackNr=7 in the same encoding (0=off, 1-16=channel)
     setGlobalMidiChan(channel) {
-        if (channel === 0) this.setMidiChanOff(7);
-        else this._send(FPS_SEQ_CC, 0x2d, (0x07 << 4) | ((channel - 1) & 0x0F));
-    }
-
-    setMidiChanOff(trackNr) {
-        this._send(FPS_SEQ_CC, 0x59, trackNr & 0x7F);
+        this._send(FPS_MIDI_CHAN, 0x07, channel & 0x7F);
     }
 
     // Sub-commands 0x52–0x58 address tracks 0–6 directly.
@@ -150,13 +148,21 @@ class FPSMidi {
         const cmd = data[2], d1 = data[3], d2 = data[4];
 
         if (cmd === FPS_CC) {
-            this.onParam?.(d1 + 0, d2);
+            this.onParam?.(d1, d2);
         } else if (cmd === FPS_CC2) {
             this.onParam?.(d1 + 128, d2);
         } else if (cmd === FPS_LFO_TARGET) {
             const lfoNr = (d1 & 0xFE) >> 1;
             const dest  = ((d1 & 0x01) << 7) | d2;
             this.onLfoTarget?.(lfoNr, dest);
+        } else if (cmd === FPS_SEQ_CC) {
+            this.onSeqCC?.(d1, d2);
+        } else if (cmd === FPS_SET_BPM) {
+            this.onBpm?.(d1 | (d2 << 7));
+        } else if (cmd === FPS_TRACK_LEN) {
+            this.onTrackLen?.(d1, d2);
+        } else if (cmd === FPS_MIDI_CHAN) {
+            this.onMidiChan?.(d1, d2);
         } else if (cmd === FPS_STATE_DUMP && d1 === 0 && d2 === 0) {
             this.onDumpDone?.();
         }

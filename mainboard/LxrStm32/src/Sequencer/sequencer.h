@@ -174,6 +174,10 @@ void seq_triggerVoice(uint8_t voiceNr, uint8_t vol, uint8_t note);
 //------------------------------------------------------------------------------
 void seq_setShuffle(float shuffle);
 //------------------------------------------------------------------------------
+uint8_t seq_getShuffleRaw(void);
+//------------------------------------------------------------------------------
+uint8_t seq_getQuantisation(void);
+//------------------------------------------------------------------------------
 void seq_setTrackLength(uint8_t trackNr, uint8_t length);
 //------------------------------------------------------------------------------
 uint8_t seq_getTrackLength(uint8_t trackNr);

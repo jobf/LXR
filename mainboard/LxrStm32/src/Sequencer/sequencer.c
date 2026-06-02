@@ -2203,3 +2203,13 @@ void sequencer_sendVMorph(uint8_t voiceArray, uint8_t morphAmount)
    uart_sendFrontpanelByte(morphAmount);
 
 }
+
+uint8_t seq_getShuffleRaw(void)
+{
+   return (uint8_t)(seq_shuffle * 127.f + 0.5f);
+}
+
+uint8_t seq_getQuantisation(void)
+{
+   return seq_quantisation;
+}

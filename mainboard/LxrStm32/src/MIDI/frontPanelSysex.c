@@ -10,6 +10,7 @@
 #include "MidiParser.h"
 #include "frontPanelParser.h"
 #include "../Hardware/USB/usb_manager.h"
+#include "../Hardware/TriggerOut.h"
 #include "../globals.h"
 #include "../Sequencer/sequencer.h"
 #include "../DSPAudio/DrumVoice.h"
@@ -20,8 +21,20 @@
 uint8_t fps_mode = 0;
 
 /* Dump state: 0=idle, 1-127=CC range, 128-254=CC2 range,
- * 255-260=LFO target phase (one per LFO), 261=send done signal */
+ * 255-260=LFO targets (one per LFO), 261-293=global state, 294=send done signal */
 static uint16_t fps_dumpIdx = 0;
+
+static uint8_t fps_prescalerToIndex(uint8_t pre)
+{
+    switch (pre) {
+        case PRE_1_PPQ:  return 0;
+        case PRE_4_PPQ:  return 1;
+        case PRE_8_PPQ:  return 2;
+        case PRE_16_PPQ: return 3;
+        case PRE_32_PPQ: return 4;
+        default:         return 1;
+    }
+}
 
 //------------------------------------------------------
 void fps_sendSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
@@ -80,6 +93,18 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
         case FPS_SET_P1_VAL:   status = FRONT_SET_P1_VAL;          break;
         case FPS_SET_P2_VAL:   status = FRONT_SET_P2_VAL;          break;
         case FPS_ARM_AUTOM:    status = FRONT_ARM_AUTOMATION_STEP; break;
+        case FPS_TRACK_LEN:
+            /* set active track then set length — two dispatches, no fall-through */
+            frontParser_dispatchMsg(FRONT_SEQ_CC, FRONT_SEQ_SET_ACTIVE_TRACK, d1);
+            frontParser_dispatchMsg(FRONT_SEQ_CC, FRONT_SEQ_TRACK_LENGTH, d2);
+            return;
+        case FPS_MIDI_CHAN:
+            /* d1=trackNr(0-7), d2=channel(0=off, 1-16) — re-encode for nibble handler */
+            if (d2 == 0)
+                frontParser_dispatchMsg(FRONT_SEQ_CC, FRONT_SEQ_MIDI_CHAN_OFF, d1);
+            else
+                frontParser_dispatchMsg(FRONT_SEQ_CC, FRONT_SEQ_MIDI_CHAN, ((d1 & 0x07) << 4) | ((d2 - 1) & 0x0F));
+            return;
         default:               return;
     }
 
@@ -138,8 +163,45 @@ void fps_tick(void)
         fps_sendSysEx(FPS_LFO_TARGET,
                       (uint8_t)((lfoNr << 1) | ((dest >> 7) & 0x01)),
                       (uint8_t)(dest & 0x7F));
+    } else if (fps_dumpIdx == 261) {
+        uint16_t bpm = seq_getBpm();
+        fps_sendSysEx(FPS_SET_BPM, (uint8_t)(bpm & 0x7F), (uint8_t)((bpm >> 7) & 0x7F));
+    } else if (fps_dumpIdx == 262) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_MIDI_ROUTING,      midiParser_getRouting());
+    } else if (fps_dumpIdx == 263) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_MIDI_TX_FILTER,    (midiParser_txRxFilter >> 4) & 0x0F);
+    } else if (fps_dumpIdx == 264) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_MIDI_RX_FILTER,    midiParser_txRxFilter & 0x0F);
+    } else if (fps_dumpIdx == 265) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_BAR_RESET_MODE,    seq_resetBarOnPatternChange);
+    } else if (fps_dumpIdx == 266) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_PC_TIME_MODE,      switchOnNextStep);
+    } else if (fps_dumpIdx == 267) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRIGGER_GATE_MODE, trigger_isGateModeOn());
+    } else if (fps_dumpIdx == 268) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRIGGER_IN_PPQ,    fps_prescalerToIndex(trigger_prescalerClockInput));
+    } else if (fps_dumpIdx == 269) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRIGGER_OUT1_PPQ,  fps_prescalerToIndex(trigger_dividerClockOut1));
+    } else if (fps_dumpIdx == 270) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRIGGER_OUT2_PPQ,  fps_prescalerToIndex(trigger_dividerClockOut2));
+    } else if (fps_dumpIdx == 271) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SHUFFLE,           seq_getShuffleRaw());
+    } else if (fps_dumpIdx == 272) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SET_QUANT,         seq_getQuantisation());
+    } else if (fps_dumpIdx <= 279) {
+        /* MIDI channels: indices 273-279 → tracks 0-6 */
+        uint8_t t  = (uint8_t)(fps_dumpIdx - 273);
+        fps_sendSysEx(FPS_MIDI_CHAN, t, midi_MidiChannels[t]);
+    } else if (fps_dumpIdx <= 286) {
+        /* MIDI notes: indices 280-286 → tracks 0-6 */
+        uint8_t t = (uint8_t)(fps_dumpIdx - 280);
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRACK_NOTE1 + t, midi_NoteOverride[t]);
+    } else if (fps_dumpIdx <= 293) {
+        /* Track lengths: indices 287-293 → tracks 0-6 */
+        uint8_t t = (uint8_t)(fps_dumpIdx - 287);
+        fps_sendSysEx(FPS_TRACK_LEN, t, seq_getTrackLength(t));
     } else {
-        /* fps_dumpIdx == 261: all params and LFO targets sent, signal done */
+        /* fps_dumpIdx == 294: all state sent, signal done */
         fps_sendSysEx(FPS_STATE_DUMP, 0, 0);
         fps_dumpIdx = 0;
         return;

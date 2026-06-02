@@ -13,6 +13,17 @@ const toggles = {};
 // modTarget select elements keyed by lfoNr (1-6)
 const modTargetSelects = {};
 
+// SEQ_CC elements keyed by sub-command byte
+const seqSliders  = {};
+const seqToggles  = {};
+const seqSelects  = {};
+
+// per-track table elements (index 0-6)
+const trackMuteBtns   = [];
+const trackLenInputs  = [];
+const trackChanSels   = [];
+const trackNoteInputs = [];
+
 // pending slider sends (throttle to ~20ms per param)
 const pending = {};
 
@@ -76,6 +87,45 @@ midi.onLfoTarget = (lfoNr, dest) => {
     repopulateModTarget(lfoNr + 1, voiceNr);
     const targetSel = selects[167 + lfoNr];
     if (targetSel) targetSel.value = dest;
+};
+
+midi.onSeqCC = (subCmd, d2) => {
+    const sl = seqSliders[subCmd];
+    if (sl) { sl.input.value = d2; sl.display.textContent = d2; }
+
+    const tog = seqToggles[subCmd];
+    if (tog) {
+        tog._on = !!d2;
+        tog.textContent = tog._on ? 'On' : 'Off';
+        tog.classList.toggle('active', tog._on);
+    }
+
+    const sel = seqSelects[subCmd];
+    if (sel) sel.value = d2;
+
+    // Per-track notes: sub-cmds 0x52-0x58
+    if (subCmd >= 0x52 && subCmd <= 0x58) {
+        const t = subCmd - 0x52;
+        if (trackNoteInputs[t]) trackNoteInputs[t].value = d2;
+    }
+};
+
+midi.onBpm = (bpm) => {
+    const inp = document.getElementById('bpm-input');
+    if (inp) inp.value = bpm;
+};
+
+midi.onTrackLen = (trackNr, length) => {
+    if (trackLenInputs[trackNr]) trackLenInputs[trackNr].value = length;
+};
+
+midi.onMidiChan = (trackNr, channel) => {
+    if (trackNr === 7) {
+        const sel = seqSelects[0x2d];
+        if (sel) sel.value = channel;
+    } else if (trackChanSels[trackNr]) {
+        trackChanSels[trackNr].value = channel || 'off';
+    }
 };
 
 midi.onDumpDone = () => {
@@ -310,10 +360,11 @@ function buildSeqSlider(label, subCmd, min = 0, max = 127) {
     row.appendChild(disp);
     wrap.appendChild(lbl);
     wrap.appendChild(row);
+    seqSliders[subCmd] = { input: inp, display: disp };
     return wrap;
 }
 
-function buildSeqSelect(label, options, onChange) {
+function buildSeqSelect(label, options, onChange, subCmd = null) {
     const wrap = document.createElement('div');
     wrap.className = 'param';
 
@@ -328,6 +379,7 @@ function buildSeqSelect(label, options, onChange) {
 
     wrap.appendChild(lbl);
     wrap.appendChild(sel);
+    if (subCmd !== null) seqSelects[subCmd] = sel;
     return wrap;
 }
 
@@ -353,6 +405,32 @@ function buildParamToggle(paramNr, label) {
     wrap.appendChild(lbl);
     wrap.appendChild(btn);
     toggles[paramNr] = btn;
+    return wrap;
+}
+
+function buildSeqToggle(label, subCmd) {
+    const wrap = document.createElement('div');
+    wrap.className = 'param';
+
+    const lbl = document.createElement('span');
+    lbl.className = 'param-label';
+    lbl.textContent = label;
+
+    const btn = document.createElement('button');
+    btn.className = 'toggle-btn';
+    btn.textContent = 'Off';
+    btn._on = false;
+
+    btn.addEventListener('click', () => {
+        btn._on = !btn._on;
+        btn.textContent = btn._on ? 'On' : 'Off';
+        btn.classList.toggle('active', btn._on);
+        midi.seqCC(subCmd, btn._on ? 1 : 0);
+    });
+
+    wrap.appendChild(lbl);
+    wrap.appendChild(btn);
+    seqToggles[subCmd] = btn;
     return wrap;
 }
 
@@ -402,12 +480,12 @@ function buildGlobalSection() {
     patGrid.appendChild(buildSeqSlider('Shuffle',          0x25));
     patGrid.appendChild(buildSeqSlider('Quantise',         0x22));
     patGrid.appendChild(buildSeqSlider('Transpose Amount', 0x43));
-    patGrid.appendChild(buildToggle('Transpose On/Off', on => midi.seqCC(0x44, on ? 1 : 0)));
+    patGrid.appendChild(buildSeqToggle('Transpose On/Off', 0x44));
     patGrid.appendChild(buildSeqSlider('Loop',             0x45));
     patGrid.appendChild(buildSeqSlider('Pattern Beat',     0x1d));
     patGrid.appendChild(buildSeqSlider('Pattern Next',     0x1e));
-    patGrid.appendChild(buildToggle('Record',     on => midi.seqCC(0x1b, on ? 1 : 0)));
-    patGrid.appendChild(buildToggle('Bar Reset',  on => midi.seqCC(0x32, on ? 1 : 0)));
+    patGrid.appendChild(buildSeqToggle('Record',           0x1b));
+    patGrid.appendChild(buildSeqToggle('Bar Reset',        0x32));
     patGroup.appendChild(patGrid);
     body.appendChild(patGroup);
 
@@ -447,6 +525,7 @@ function buildGlobalSection() {
             midi.muteTrack(i, muteState[i]);
         });
         cell.appendChild(btn);
+        trackMuteBtns[i] = btn;
     });
 
     // Length
@@ -460,8 +539,9 @@ function buildGlobalSection() {
         inp.max = 16;
         inp.value = 16;
         inp.className = 'track-num';
-        inp.addEventListener('change', () => midi.setTrackLength(i, parseInt(inp.value, 10)));
+        inp.addEventListener('change', () => midi.setTrackLen(i, parseInt(inp.value, 10)));
         cell.appendChild(inp);
+        trackLenInputs[i] = inp;
     });
 
     // MIDI Channel
@@ -472,12 +552,12 @@ function buildGlobalSection() {
         const sel = document.createElement('select');
         sel.className = 'track-sel';
         sel.appendChild(new Option('Off', 'off'));
-        for (let ch = 1; ch <= 16; ch++) sel.appendChild(new Option(ch, ch - 1));
+        for (let ch = 1; ch <= 16; ch++) sel.appendChild(new Option(ch, ch));
         sel.addEventListener('change', () => {
-            if (sel.value === 'off') midi.setMidiChanOff(i);
-            else midi.setMidiChan(i, parseInt(sel.value, 10));
+            midi.setMidiChan(i, sel.value === 'off' ? 0 : parseInt(sel.value, 10));
         });
         cell.appendChild(sel);
+        trackChanSels[i] = sel;
     });
 
     // MIDI Note
@@ -493,6 +573,7 @@ function buildGlobalSection() {
         inp.className = 'track-num';
         inp.addEventListener('change', () => midi.setTrackNote(i, parseInt(inp.value, 10)));
         cell.appendChild(inp);
+        trackNoteInputs[i] = inp;
     });
 
     trackGroup.appendChild(table);
@@ -530,12 +611,12 @@ function buildGlobalSection() {
     globalGrid.appendChild(buildSeqSlider('MIDI Routing',    0x2f));
     globalGrid.appendChild(buildSeqSlider('MIDI TX Filter',  0x30));
     globalGrid.appendChild(buildSeqSlider('MIDI RX Filter',  0x31));
-    globalGrid.appendChild(buildSeqSelect('Global MIDI Ch',  CHAN_OPTIONS, v => midi.setGlobalMidiChan(v)));
-    globalGrid.appendChild(buildToggle(  'PC Time Mode',     on => midi.seqCC(0x3b, on ? 1 : 0)));
-    globalGrid.appendChild(buildToggle(  'Trigger Gate Mode',on => midi.seqCC(0x39, on ? 1 : 0)));
-    globalGrid.appendChild(buildSeqSelect('Trigger In PPQ',  PPQ_OPTIONS, v => midi.seqCC(0x36, v)));
-    globalGrid.appendChild(buildSeqSelect('Trigger Out1 PPQ',PPQ_OPTIONS, v => midi.seqCC(0x37, v)));
-    globalGrid.appendChild(buildSeqSelect('Trigger Out2 PPQ',PPQ_OPTIONS, v => midi.seqCC(0x38, v)));
+    globalGrid.appendChild(buildSeqSelect('Global MIDI Ch',  CHAN_OPTIONS, v => midi.setGlobalMidiChan(v), 0x2d));
+    globalGrid.appendChild(buildSeqToggle('PC Time Mode',    0x3b));
+    globalGrid.appendChild(buildSeqToggle('Trigger Gate Mode', 0x39));
+    globalGrid.appendChild(buildSeqSelect('Trigger In PPQ',  PPQ_OPTIONS, v => midi.seqCC(0x36, v), 0x36));
+    globalGrid.appendChild(buildSeqSelect('Trigger Out1 PPQ',PPQ_OPTIONS, v => midi.seqCC(0x37, v), 0x37));
+    globalGrid.appendChild(buildSeqSelect('Trigger Out2 PPQ',PPQ_OPTIONS, v => midi.seqCC(0x38, v), 0x38));
     // AVR-only settings (no STM32 handler yet — silently ignored by firmware)
     /*
     globalGrid.appendChild(buildToggle('Fetch',              on => midi.seqCC(0x60, on ? 1 : 0)));

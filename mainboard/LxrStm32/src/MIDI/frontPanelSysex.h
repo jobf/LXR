@@ -41,6 +41,8 @@
 #define FPS_SET_P2_VAL    0x0D  /* step param2 val:  d1=stepNr, d2=value           */
 #define FPS_ARM_AUTOM     0x0E  /* arm automation:   d1=stepNr, d2=track|onOff     */
 #define FPS_STEP_LED      0x0F  /* LED state (outbound): d1=ledType, d2=data       */
+#define FPS_TRACK_LEN     0x10  /* track length: d1=trackNr(0-6), d2=length(1-16)  */
+#define FPS_MIDI_CHAN     0x11  /* track MIDI ch: d1=trackNr(0-7), d2=ch(0=off,1-16)*/
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done */
 
 extern uint8_t fps_mode;
