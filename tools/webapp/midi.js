@@ -121,10 +121,13 @@ class FPSMidi {
 
     _send(cmd, d1, d2) {
         if (!this.output) return;
-        this.output.send([SYSEX_START, FPS_MFR_ID, cmd, d1, d2, SYSEX_END]);
+        const msg = [SYSEX_START, FPS_MFR_ID, cmd, d1, d2, SYSEX_END];
+        // console.log('MIDI out:', msg.map(b => b.toString(16).padStart(2,'0')).join(' '));
+        this.output.send(msg);
     }
 
     _onMessage(data) {
+        console.log('MIDI in:', Array.from(data).map(b => b.toString(16).padStart(2,'0')).join(' '));
         if (data.length !== 6) return;
         if (data[0] !== SYSEX_START) return;
         if (data[1] !== FPS_MFR_ID) return;
@@ -133,7 +136,7 @@ class FPSMidi {
         const cmd = data[2], d1 = data[3], d2 = data[4];
 
         if (cmd === FPS_CC) {
-            this.onParam?.(d1 + 1, d2);
+            this.onParam?.(d1 + 0, d2);
         } else if (cmd === FPS_CC2) {
             this.onParam?.(d1 + 128, d2);
         } else if (cmd === FPS_STATE_DUMP && d1 === 0 && d2 === 0) {

@@ -4,6 +4,12 @@ const state = new Uint8Array(255); // index 0 unused, 1-254
 // slider elements keyed by param number
 const sliders = {};
 
+// select elements keyed by param number (enum / veloTarget / modTarget)
+const selects = {};
+
+// modTarget select elements keyed by lfoNr (1-6)
+const modTargetSelects = {};
+
 // pending slider sends (throttle to ~20ms per param)
 const pending = {};
 
@@ -21,10 +27,17 @@ function sendThrottled(paramNr, value) {
 
 midi.onParam = (paramNr, value) => {
     state[paramNr] = value;
-    const el = sliders[paramNr];
-    if (el) {
-        el.input.value = value;
-        el.display.textContent = value;
+    const sl = sliders[paramNr];
+    if (sl) {
+        sl.input.value = value;
+        sl.display.textContent = value;
+    }
+    const sel = selects[paramNr];
+    if (sel) sel.value = value;
+
+    // LFO Voice changed → repopulate the matching LFO Target select
+    if (paramNr >= 161 && paramNr <= 166) {
+        repopulateModTarget(paramNr - 160, value + 1);
     }
 };
 
@@ -98,6 +111,63 @@ function buildSlider(paramNr, label, min = 0, max = 127) {
     return wrap;
 }
 
+function buildSelect(paramNr, label, options) {
+    const wrap = document.createElement('div');
+    wrap.className = 'param';
+
+    const lbl = document.createElement('span');
+    lbl.className = 'param-label';
+    lbl.textContent = label;
+
+    const sel = document.createElement('select');
+    sel.className = 'track-sel';
+    for (const { value, label: optLabel } of options) {
+        sel.appendChild(new Option(optLabel, value));
+    }
+
+    sel.addEventListener('change', () => {
+        const v = parseInt(sel.value, 10);
+        state[paramNr] = v;
+        midi.setParam(paramNr, v);
+    });
+
+    wrap.appendChild(lbl);
+    wrap.appendChild(sel);
+
+    selects[paramNr] = sel;
+    return wrap;
+}
+
+function modTargetOptions(voiceNr) {
+    const opts = [{ value: 0, label: 'Off' }];
+    const range = VOICE_RANGES[voiceNr];
+    if (range) {
+        for (let i = range.start; i <= range.end; i++) {
+            opts.push({ value: i, label: MOD_TARGETS[i] });
+        }
+    }
+    return opts;
+}
+
+function repopulateModTarget(lfoNr, voiceNr) {
+    const sel = modTargetSelects[lfoNr];
+    if (!sel) return;
+    const currentVal = parseInt(sel.value, 10);
+    sel.innerHTML = '';
+    for (const { value, label } of modTargetOptions(voiceNr)) {
+        sel.appendChild(new Option(label, value));
+    }
+    // preserve current selection if it exists in the new voice's range
+    const valid = [...sel.options].map(o => parseInt(o.value, 10));
+    sel.value = valid.includes(currentVal) ? currentVal : 0;
+}
+
+function buildModTargetSelect(paramNr, label, lfoNr, initialVoice) {
+    const el = buildSelect(paramNr, label, modTargetOptions(initialVoice));
+    modTargetSelects[lfoNr] = selects[paramNr];
+    return el;
+}
+
 function buildVoiceSection(voice) {
     const voiceName = voice.id === 0 ? 'Global' : voice.name;
 
@@ -134,11 +204,30 @@ function buildVoiceSection(voice) {
 
         for (const { n, label } of params) {
             const p = PARAMS[n];
-            grid.appendChild(buildSlider(n, label, p.min ?? 0, p.max ?? 127));
+            if (p.type === 'enum') {
+                grid.appendChild(buildSelect(n, label, p.options));
+            } else if (p.type === 'veloTarget') {
+                grid.appendChild(buildSelect(n, label, modTargetOptions(p.voice)));
+            } else if (p.type === 'modTarget') {
+                grid.appendChild(buildModTargetSelect(n, label, p.lfoNr, p.voice));
+            } else {
+                grid.appendChild(buildSlider(n, label, p.min ?? 0, p.max ?? 127));
+            }
         }
 
         groupEl.appendChild(grid);
         body.appendChild(groupEl);
+    }
+
+    // Wire LFO Voice slider → LFO Target select repopulation
+    if (voice.id >= 1 && voice.id <= 6) {
+        const lfoNr = voice.id;
+        const voiceSlider = sliders[160 + lfoNr]; // params 161-166
+        if (voiceSlider && modTargetSelects[lfoNr]) {
+            voiceSlider.input.addEventListener('input', () => {
+                repopulateModTarget(lfoNr, parseInt(voiceSlider.input.value, 10) + 1);
+            });
+        }
     }
 
     details.appendChild(body);
