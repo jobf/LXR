@@ -30,6 +30,40 @@ const LFO_WAVE_OPTIONS = [
     { value: 17, label: 'Exp Tri (1-shot)' },
 ];
 
+const LFO_SYNC_OPTIONS = [
+    { value: 0,  label: 'Off' },
+    { value: 1,  label: '4/1' },
+    { value: 2,  label: '2/1' },
+    { value: 3,  label: '1/1' },
+    { value: 4,  label: '1/2' },
+    { value: 5,  label: '1/3' },
+    { value: 6,  label: '1/4' },
+    { value: 7,  label: '1/6' },
+    { value: 8,  label: '1/8' },
+    { value: 9,  label: '12' },
+    { value: 10, label: '16' },
+    { value: 11, label: '32' },
+];
+
+const LFO_VOICE_OPTIONS = [
+    { value: 0, label: 'Drum 1' },
+    { value: 1, label: 'Drum  2' },
+    { value: 2, label: 'Drum 3' },
+    { value: 3, label: 'Snare' },
+    { value: 4, label: 'Cymbal' },
+    { value: 5, label: 'Hat' },
+];
+
+const LFO_RETRIG_OPTIONS = [
+    { value: 0, label: 'Off' },
+    { value: 1, label: 'Drum 1' },
+    { value: 2, label: 'Drum  2' },
+    { value: 3, label: 'Drum 3' },
+    { value: 4, label: 'Snare' },
+    { value: 5, label: 'Cymbal' },
+    { value: 6, label: 'Hat' },
+];
+
 const FILTER_TYPE_OPTIONS = [
     { value: 0, label: 'LP' },
     { value: 1, label: 'HP' },
@@ -273,12 +307,12 @@ const PARAMS = {
     159: { label: 'LFO Wave', voice: 5, group: 'LFO', type: 'enum', options: LFO_WAVE_OPTIONS },
     160: { label: 'LFO Wave', voice: 6, group: 'LFO', type: 'enum', options: LFO_WAVE_OPTIONS },
 
-    161: { label: 'LFO Voice',       voice: 1, group: 'LFO', max: 5 },
-    162: { label: 'LFO Voice',       voice: 2, group: 'LFO', max: 5 },
-    163: { label: 'LFO Voice',       voice: 3, group: 'LFO', max: 5 },
-    164: { label: 'LFO Voice',       voice: 4, group: 'LFO', max: 5 },
-    165: { label: 'LFO Voice',       voice: 5, group: 'LFO', max: 5 },
-    166: { label: 'LFO Voice',       voice: 6, group: 'LFO', max: 5 },
+    161: { label: 'LFO Voice',       voice: 1, group: 'LFO', type: 'enum', options: LFO_VOICE_OPTIONS },
+    162: { label: 'LFO Voice',       voice: 2, group: 'LFO', type: 'enum', options: LFO_VOICE_OPTIONS },
+    163: { label: 'LFO Voice',       voice: 3, group: 'LFO', type: 'enum', options: LFO_VOICE_OPTIONS },
+    164: { label: 'LFO Voice',       voice: 4, group: 'LFO', type: 'enum', options: LFO_VOICE_OPTIONS },
+    165: { label: 'LFO Voice',       voice: 5, group: 'LFO', type: 'enum', options: LFO_VOICE_OPTIONS },
+    166: { label: 'LFO Voice',       voice: 6, group: 'LFO', type: 'enum', options: LFO_VOICE_OPTIONS },
 
     // LFO Target: index into modTargets, valid range depends on LFO Voice setting
     167: { label: 'LFO Target',      voice: 1, group: 'LFO', type: 'modTarget', lfoNr: 1 },
@@ -288,18 +322,18 @@ const PARAMS = {
     171: { label: 'LFO Target',      voice: 5, group: 'LFO', type: 'modTarget', lfoNr: 5 },
     172: { label: 'LFO Target',      voice: 6, group: 'LFO', type: 'modTarget', lfoNr: 6 },
 
-    173: { label: 'LFO Retrigger',   voice: 1, group: 'LFO', toggle: true },
-    174: { label: 'LFO Retrigger',   voice: 2, group: 'LFO', toggle: true },
-    175: { label: 'LFO Retrigger',   voice: 3, group: 'LFO', toggle: true },
-    176: { label: 'LFO Retrigger',   voice: 4, group: 'LFO', toggle: true },
-    177: { label: 'LFO Retrigger',   voice: 5, group: 'LFO', toggle: true },
-    178: { label: 'LFO Retrigger',   voice: 6, group: 'LFO', toggle: true },
-    179: { label: 'LFO Sync',        voice: 1, group: 'LFO', toggle: true },
-    180: { label: 'LFO Sync',        voice: 2, group: 'LFO', toggle: true },
-    181: { label: 'LFO Sync',        voice: 3, group: 'LFO', toggle: true },
-    182: { label: 'LFO Sync',        voice: 4, group: 'LFO', toggle: true },
-    183: { label: 'LFO Sync',        voice: 5, group: 'LFO', toggle: true },
-    184: { label: 'LFO Sync',        voice: 6, group: 'LFO', toggle: true },
+    173: { label: 'LFO Retrigger',   voice: 1, group: 'LFO', type: 'enum', options: LFO_RETRIG_OPTIONS },
+    174: { label: 'LFO Retrigger',   voice: 2, group: 'LFO', type: 'enum', options: LFO_RETRIG_OPTIONS },
+    175: { label: 'LFO Retrigger',   voice: 3, group: 'LFO', type: 'enum', options: LFO_RETRIG_OPTIONS },
+    176: { label: 'LFO Retrigger',   voice: 4, group: 'LFO', type: 'enum', options: LFO_RETRIG_OPTIONS },
+    177: { label: 'LFO Retrigger',   voice: 5, group: 'LFO', type: 'enum', options: LFO_RETRIG_OPTIONS },
+    178: { label: 'LFO Retrigger',   voice: 6, group: 'LFO', type: 'enum', options: LFO_RETRIG_OPTIONS },
+    179: { label: 'LFO Sync',        voice: 1, group: 'LFO', type: 'enum', options: LFO_SYNC_OPTIONS },
+    180: { label: 'LFO Sync',        voice: 2, group: 'LFO', type: 'enum', options: LFO_SYNC_OPTIONS },
+    181: { label: 'LFO Sync',        voice: 3, group: 'LFO', type: 'enum', options: LFO_SYNC_OPTIONS },
+    182: { label: 'LFO Sync',        voice: 4, group: 'LFO', type: 'enum', options: LFO_SYNC_OPTIONS },
+    183: { label: 'LFO Sync',        voice: 5, group: 'LFO', type: 'enum', options: LFO_SYNC_OPTIONS },
+    184: { label: 'LFO Sync',        voice: 6, group: 'LFO', type: 'enum', options: LFO_SYNC_OPTIONS },
     185: { label: 'LFO Offset',      voice: 1, group: 'LFO' },
     186: { label: 'LFO Offset',      voice: 2, group: 'LFO' },
     187: { label: 'LFO Offset',      voice: 3, group: 'LFO' },

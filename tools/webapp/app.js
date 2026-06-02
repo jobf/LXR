@@ -231,13 +231,13 @@ function buildVoiceSection(voice) {
         body.appendChild(groupEl);
     }
 
-    // Wire LFO Voice slider → LFO Target select repopulation
+    // Wire LFO Voice select → LFO Target select repopulation
     if (voice.id >= 1 && voice.id <= 6) {
         const lfoNr = voice.id;
-        const voiceSlider = sliders[160 + lfoNr]; // params 161-166
-        if (voiceSlider && modTargetSelects[lfoNr]) {
-            voiceSlider.input.addEventListener('input', () => {
-                repopulateModTarget(lfoNr, parseInt(voiceSlider.input.value, 10) + 1);
+        const voiceSel = selects[160 + lfoNr]; // params 161-166
+        if (voiceSel && modTargetSelects[lfoNr]) {
+            voiceSel.addEventListener('change', () => {
+                repopulateModTarget(lfoNr, parseInt(voiceSel.value, 10) + 1);
             });
         }
     }
