@@ -110,6 +110,12 @@ class FPSMidi {
         this._send(FPS_SEQ_CC, 0x2d, ((trackNr & 0x07) << 4) | (channel & 0x0F));
     }
 
+    // Global MIDI channel uses trackNr=7 in the same encoding (0=off, 1-16=channel)
+    setGlobalMidiChan(channel) {
+        if (channel === 0) this.setMidiChanOff(7);
+        else this._send(FPS_SEQ_CC, 0x2d, (0x07 << 4) | ((channel - 1) & 0x0F));
+    }
+
     setMidiChanOff(trackNr) {
         this._send(FPS_SEQ_CC, 0x59, trackNr & 0x7F);
     }

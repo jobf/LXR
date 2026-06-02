@@ -7,6 +7,9 @@ const sliders = {};
 // select elements keyed by param number (enum / veloTarget / modTarget)
 const selects = {};
 
+// toggle button elements keyed by param number
+const toggles = {};
+
 // modTarget select elements keyed by lfoNr (1-6)
 const modTargetSelects = {};
 
@@ -30,10 +33,16 @@ midi.onParam = (paramNr, value) => {
     const sl = sliders[paramNr];
     if (sl) {
         sl.input.value = value;
-        sl.display.textContent = value;
+        sl.display.textContent = sl.bipolar ? value - 63 : value;
     }
     const sel = selects[paramNr];
     if (sel) sel.value = value;
+
+    const tog = toggles[paramNr];
+    if (tog) {
+        tog.textContent = value ? 'On' : 'Off';
+        tog.classList.toggle('active', !!value);
+    }
 
     // LFO Voice changed → repopulate the matching LFO Target select
     if (paramNr >= 161 && paramNr <= 166) {
@@ -76,7 +85,7 @@ function populatePorts() {
 
 // --- UI building ---
 
-function buildSlider(paramNr, label, min = 0, max = 127) {
+function buildSlider(paramNr, label, min = 0, max = 127, bipolar = false) {
     const wrap = document.createElement('div');
     wrap.className = 'param';
 
@@ -98,8 +107,9 @@ function buildSlider(paramNr, label, min = 0, max = 127) {
     disp.textContent = '0';
 
     inp.addEventListener('input', () => {
-        disp.textContent = inp.value;
-        sendThrottled(paramNr, parseInt(inp.value, 10));
+        const v = parseInt(inp.value, 10);
+        disp.textContent = bipolar ? v - 63 : v;
+        sendThrottled(paramNr, v);
     });
 
     row.appendChild(inp);
@@ -107,7 +117,7 @@ function buildSlider(paramNr, label, min = 0, max = 127) {
     wrap.appendChild(lbl);
     wrap.appendChild(row);
 
-    sliders[paramNr] = { input: inp, display: disp };
+    sliders[paramNr] = { input: inp, display: disp, bipolar };
     return wrap;
 }
 
@@ -210,8 +220,10 @@ function buildVoiceSection(voice) {
                 grid.appendChild(buildSelect(n, label, modTargetOptions(p.voice)));
             } else if (p.type === 'modTarget') {
                 grid.appendChild(buildModTargetSelect(n, label, p.lfoNr, p.voice));
+            } else if (p.toggle) {
+                grid.appendChild(buildParamToggle(n, label));
             } else {
-                grid.appendChild(buildSlider(n, label, p.min ?? 0, p.max ?? 127));
+                grid.appendChild(buildSlider(n, label, p.min ?? 0, p.max ?? 127, p.bipolar ?? false));
             }
         }
 
@@ -269,6 +281,49 @@ function buildSeqSlider(label, subCmd, min = 0, max = 127) {
     row.appendChild(disp);
     wrap.appendChild(lbl);
     wrap.appendChild(row);
+    return wrap;
+}
+
+function buildSeqSelect(label, options, onChange) {
+    const wrap = document.createElement('div');
+    wrap.className = 'param';
+
+    const lbl = document.createElement('span');
+    lbl.className = 'param-label';
+    lbl.textContent = label;
+
+    const sel = document.createElement('select');
+    sel.className = 'track-sel';
+    for (const [text, val] of options) sel.appendChild(new Option(text, val));
+    sel.addEventListener('change', () => onChange(parseInt(sel.value, 10)));
+
+    wrap.appendChild(lbl);
+    wrap.appendChild(sel);
+    return wrap;
+}
+
+function buildParamToggle(paramNr, label) {
+    const wrap = document.createElement('div');
+    wrap.className = 'param';
+
+    const lbl = document.createElement('span');
+    lbl.className = 'param-label';
+    lbl.textContent = label;
+
+    const btn = document.createElement('button');
+    btn.className = 'toggle-btn';
+    btn.textContent = 'Off';
+
+    btn.addEventListener('click', () => {
+        const on = !btn.classList.contains('active');
+        btn.textContent = on ? 'On' : 'Off';
+        btn.classList.toggle('active', on);
+        sendThrottled(paramNr, on ? 1 : 0);
+    });
+
+    wrap.appendChild(lbl);
+    wrap.appendChild(btn);
+    toggles[paramNr] = btn;
     return wrap;
 }
 
@@ -429,6 +484,40 @@ function buildGlobalSection() {
     rollGrid.appendChild(buildSeqSlider('Velocity', 0x41));
     rollGroup.appendChild(rollGrid);
     body.appendChild(rollGroup);
+
+    // -- Global settings group --
+    const globalGroup = document.createElement('div');
+    globalGroup.className = 'group';
+    const globalH = document.createElement('h3');
+    globalH.textContent = 'Global Settings';
+    globalGroup.appendChild(globalH);
+
+    const globalGrid = document.createElement('div');
+    globalGrid.className = 'param-grid';
+
+    const PPQ_OPTIONS = [['1 PPQ', 0], ['4 PPQ', 1], ['8 PPQ', 2], ['16 PPQ', 3], ['32 PPQ', 4]];
+    const CHAN_OPTIONS = [['Off', 0], ...Array.from({length: 16}, (_, i) => [`Ch ${i+1}`, i+1])];
+
+    globalGrid.appendChild(buildSeqSlider('MIDI Routing',    0x2f));
+    globalGrid.appendChild(buildSeqSlider('MIDI TX Filter',  0x30));
+    globalGrid.appendChild(buildSeqSlider('MIDI RX Filter',  0x31));
+    globalGrid.appendChild(buildSeqSelect('Global MIDI Ch',  CHAN_OPTIONS, v => midi.setGlobalMidiChan(v)));
+    globalGrid.appendChild(buildToggle(  'PC Time Mode',     on => midi.seqCC(0x3b, on ? 1 : 0)));
+    globalGrid.appendChild(buildToggle(  'Trigger Gate Mode',on => midi.seqCC(0x39, on ? 1 : 0)));
+    globalGrid.appendChild(buildSeqSelect('Trigger In PPQ',  PPQ_OPTIONS, v => midi.seqCC(0x36, v)));
+    globalGrid.appendChild(buildSeqSelect('Trigger Out1 PPQ',PPQ_OPTIONS, v => midi.seqCC(0x37, v)));
+    globalGrid.appendChild(buildSeqSelect('Trigger Out2 PPQ',PPQ_OPTIONS, v => midi.seqCC(0x38, v)));
+    // AVR-only settings (no STM32 handler yet — silently ignored by firmware)
+    /*
+    globalGrid.appendChild(buildToggle('Fetch',              on => midi.seqCC(0x60, on ? 1 : 0)));
+    globalGrid.appendChild(buildToggle('Follow',             on => midi.seqCC(0x61, on ? 1 : 0)));
+    globalGrid.appendChild(buildToggle('Screensaver',        on => midi.seqCC(0x62, on ? 1 : 0)));
+    globalGrid.appendChild(buildToggle('Shift Mode',         on => midi.seqCC(0x63, on ? 1 : 0)));
+    globalGrid.appendChild(buildToggle('Load Perf on Bank',  on => midi.seqCC(0x64, on ? 1 : 0)));
+    */
+   
+    globalGroup.appendChild(globalGrid);
+    body.appendChild(globalGroup);
 
     details.appendChild(body);
     return details;

@@ -227,7 +227,7 @@ summary:hover { background: var(--card); }
     font-size: 11px;
     color: var(--text);
     width: 28px;
-    text-align: right;
+    text-align: left;
     flex-shrink: 0;
 }
 
@@ -295,7 +295,7 @@ summary:hover { background: var(--card); }
 }
 
 .track-sel {
-    width: 56px;
+    width: auto;
     font-size: 11px;
     padding: 2px 4px;
 }
