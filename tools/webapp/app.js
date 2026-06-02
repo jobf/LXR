@@ -16,12 +16,20 @@ const modTargetSelects = {};
 // pending slider sends (throttle to ~20ms per param)
 const pending = {};
 
+function paramSend(paramNr, value) {
+    if (paramNr >= 167 && paramNr <= 172) {
+        midi.setLfoTarget(paramNr - 167, value);
+    } else {
+        midi.setParam(paramNr, value);
+    }
+}
+
 function sendThrottled(paramNr, value) {
     state[paramNr] = value;
     if (pending[paramNr]) return;
     pending[paramNr] = true;
     requestAnimationFrame(() => {
-        midi.setParam(paramNr, state[paramNr]);
+        paramSend(paramNr, state[paramNr]);
         delete pending[paramNr];
     });
 }
@@ -48,6 +56,26 @@ midi.onParam = (paramNr, value) => {
     if (paramNr >= 161 && paramNr <= 166) {
         repopulateModTarget(paramNr - 160, value + 1);
     }
+};
+
+midi.onLfoTarget = (lfoNr, dest) => {
+    // Reverse-lookup: find which MOD_TARGETS global index has this paramNr,
+    // then use VOICE_RANGES to determine which voice it belongs to.
+    const globalIdx = MOD_TARGETS.findIndex(t => t.paramNr === dest);
+    let voiceNr = 0;
+    for (let v = 1; v <= 6; v++) {
+        const r = VOICE_RANGES[v];
+        if (r && globalIdx >= r.start && globalIdx <= r.end) { voiceNr = v; break; }
+    }
+
+    // Update LFO Voice select (params 161-166, lfoNr 0-based)
+    const voiceSel = selects[161 + lfoNr];
+    if (voiceSel) voiceSel.value = voiceNr > 0 ? voiceNr - 1 : 0;
+
+    // Repopulate and set LFO Target select (params 167-172)
+    repopulateModTarget(lfoNr + 1, voiceNr);
+    const targetSel = selects[167 + lfoNr];
+    if (targetSel) targetSel.value = dest;
 };
 
 midi.onDumpDone = () => {
@@ -153,7 +181,8 @@ function modTargetOptions(voiceNr) {
     const range = VOICE_RANGES[voiceNr];
     if (range) {
         for (let i = range.start; i <= range.end; i++) {
-            opts.push({ value: i, label: MOD_TARGETS[i] });
+            const t = MOD_TARGETS[i];
+            opts.push({ value: t.paramNr, label: t.label });
         }
     }
     return opts;

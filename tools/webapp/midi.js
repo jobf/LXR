@@ -5,7 +5,7 @@ const FPS_CC        = 0x01;
 const FPS_CC2       = 0x02;
 const FPS_SEQ_CC    = 0x03;
 const FPS_SET_BPM   = 0x04;
-const FPS_STEP_LED  = 0x0F;
+const FPS_LFO_TARGET = 0x05;
 const FPS_STATE_DUMP = 0x7F;
 
 const SYSEX_START = 0xF0;
@@ -17,6 +17,7 @@ class FPSMidi {
         this.input = null;
         this.output = null;
         this.onParam = null;       // (paramNr, value) called on incoming FPS_CC/CC2
+        this.onLfoTarget = null;   // (lfoNr, dest) called on incoming FPS_LFO_TARGET (lfoNr 0-based)
         this.onDumpDone = null;    // () called when FPS_STATE_DUMP done arrives
         this.onConnectionChange = null;
     }
@@ -82,6 +83,13 @@ class FPSMidi {
         }
     }
 
+    // lfoNr is 0-based (0=LFO1..5=LFO6), dest is the global modTarget destination index.
+    setLfoTarget(lfoNr, dest) {
+        this._send(FPS_LFO_TARGET,
+                   ((lfoNr & 0x3F) << 1) | ((dest >> 7) & 0x01),
+                   dest & 0x7F);
+    }
+
     setBpm(bpm) {
         bpm = Math.max(0, Math.min(16383, bpm));
         this._send(FPS_SET_BPM, bpm & 0x7F, (bpm >> 7) & 0x7F);
@@ -145,6 +153,10 @@ class FPSMidi {
             this.onParam?.(d1 + 0, d2);
         } else if (cmd === FPS_CC2) {
             this.onParam?.(d1 + 128, d2);
+        } else if (cmd === FPS_LFO_TARGET) {
+            const lfoNr = (d1 & 0xFE) >> 1;
+            const dest  = ((d1 & 0x01) << 7) | d2;
+            this.onLfoTarget?.(lfoNr, dest);
         } else if (cmd === FPS_STATE_DUMP && d1 === 0 && d2 === 0) {
             this.onDumpDone?.();
         }

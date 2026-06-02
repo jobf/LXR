@@ -12,11 +12,16 @@
 #include "../Hardware/USB/usb_manager.h"
 #include "../globals.h"
 #include "../Sequencer/sequencer.h"
+#include "../DSPAudio/DrumVoice.h"
+#include "../DSPAudio/Snare.h"
+#include "../DSPAudio/CymbalVoice.h"
+#include "../DSPAudio/HiHat.h"
 
 uint8_t fps_mode = 0;
 
-/* Dump state: 0=idle, 1-127=CC range, 128-254=CC2 range, 255=send done signal */
-static uint8_t fps_dumpIdx = 0;
+/* Dump state: 0=idle, 1-127=CC range, 128-254=CC2 range,
+ * 255-260=LFO target phase (one per LFO), 261=send done signal */
+static uint16_t fps_dumpIdx = 0;
 
 //------------------------------------------------------
 void fps_sendSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
@@ -118,8 +123,23 @@ void fps_tick(void)
         fps_sendSysEx(FPS_CC2,
                       (uint8_t)(fps_dumpIdx - 128),
                       midiParser_originalCcValues[fps_dumpIdx]);
+    } else if (fps_dumpIdx <= 260) {
+        /* LFO target phase: emit one FPS_LFO_TARGET per LFO (indices 255-260 → lfoNr 0-5) */
+        uint8_t lfoNr = (uint8_t)(fps_dumpIdx - 255);
+        uint16_t dest;
+        switch (lfoNr) {
+            case 0: dest = voiceArray[0].lfo.modTarget.destination; break;
+            case 1: dest = voiceArray[1].lfo.modTarget.destination; break;
+            case 2: dest = voiceArray[2].lfo.modTarget.destination; break;
+            case 3: dest = snareVoice.lfo.modTarget.destination;    break;
+            case 4: dest = cymbalVoice.lfo.modTarget.destination;   break;
+            default: dest = hatVoice.lfo.modTarget.destination;     break;
+        }
+        fps_sendSysEx(FPS_LFO_TARGET,
+                      (uint8_t)((lfoNr << 1) | ((dest >> 7) & 0x01)),
+                      (uint8_t)(dest & 0x7F));
     } else {
-        /* fps_dumpIdx == 255: all params sent, signal done */
+        /* fps_dumpIdx == 261: all params and LFO targets sent, signal done */
         fps_sendSysEx(FPS_STATE_DUMP, 0, 0);
         fps_dumpIdx = 0;
         return;
