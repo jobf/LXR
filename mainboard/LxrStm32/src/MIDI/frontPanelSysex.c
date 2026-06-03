@@ -107,8 +107,6 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
         case FPS_LFO_TARGET:   status = FRONT_CC_LFO_TARGET;       break;
         case FPS_VELO_TARGET:  status = FRONT_CC_VELO_TARGET;      break;
         case FPS_MACRO_TARGET: status = FRONT_CC_MACRO_TARGET;     break;
-        case FPS_STEP_CC:      status = FRONT_STEP_CC;             break;
-        case FPS_MAIN_STEP_CC: status = FRONT_MAIN_STEP_CC;        break;
         case FPS_SET_P1_DEST:  status = FRONT_SET_P1_DEST;         break;
         case FPS_SET_P2_DEST:  status = FRONT_SET_P2_DEST;         break;
         case FPS_SET_P1_VAL:   status = FRONT_SET_P1_VAL;          break;

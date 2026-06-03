@@ -33,8 +33,6 @@
 #define FPS_LFO_TARGET    0x05  /* LFO routing: d1=upper, d2=lower (front encoding)*/
 #define FPS_VELO_TARGET   0x06  /* velocity mod routing: d1=upper, d2=lower        */
 #define FPS_MACRO_TARGET  0x07  /* macro target: d1=upper, d2=lower                */
-#define FPS_STEP_CC       0x08  /* toggle substep: d1=(voice<<4)|(pat&0x7), d2=stepNr                    */
-#define FPS_MAIN_STEP_CC  0x09  /* main step: d1=(voice<<4)|(pat&0x7), d2=(0x40=ON,0x20=OFF,0x1F=stepNr) */
 #define FPS_SET_P1_DEST   0x0A  /* step param1 dest: d1=hi, d2=lo                  */
 #define FPS_SET_P2_DEST   0x0B  /* step param2 dest: d1=hi, d2=lo                  */
 #define FPS_SET_P1_VAL    0x0C  /* step param1 val:  d1=stepNr, d2=value           */
