@@ -15,6 +15,10 @@ const FPS_STEP_STATE       = 0x15;
 const FPS_STEP_SELECT      = 0x16;
 const FPS_STEP_PARAM_SET   = 0x17;
 const FPS_STEP_PARAM_STATE = 0x18;
+const FPS_SUBSTEP_ON       = 0x19;
+const FPS_SUBSTEP_OFF      = 0x1A;
+const FPS_SUBSTEP_DUMP_REQ = 0x1B;
+const FPS_SUBSTEP_STATE    = 0x1C;
 const FPS_STATE_DUMP       = 0x7F;
 
 const SYSEX_START = 0xF0;
@@ -31,9 +35,10 @@ class FPSMidi {
         this.onBpm = null;         // (bpm) called on incoming FPS_SET_BPM
         this.onTrackLen = null;    // (trackNr, length) called on incoming FPS_TRACK_LEN
         this.onMidiChan = null;    // (trackNr, channel) called on incoming FPS_MIDI_CHAN (channel 0=off)
-        this.onStepState = null;   // (voice, pat, stepNr, on) called on incoming FPS_STEP_STATE
-        this.onStepParam = null;   // (fieldId, value) called on incoming FPS_STEP_PARAM_STATE
-        this.onDumpDone = null;    // () called when FPS_STATE_DUMP done arrives
+        this.onStepState    = null;  // (voice, pat, stepNr, on) called on incoming FPS_STEP_STATE
+        this.onStepParam    = null;  // (fieldId, value) called on incoming FPS_STEP_PARAM_STATE
+        this.onSubStepState = null;  // (subStepInGroup, active) called on incoming FPS_SUBSTEP_STATE
+        this.onDumpDone     = null;  // () called when FPS_STATE_DUMP done arrives
         this.onConnectionChange = null;
     }
 
@@ -139,9 +144,23 @@ class FPSMidi {
         this._send(FPS_STEP_DUMP_REQ, voice & 0x07, pat & 0x07);
     }
 
-    // Select a step for param editing; firmware responds with 11 FPS_STEP_PARAM_STATE messages.
+    // Select a sub-step (0-127) for param editing; firmware responds with 11 FPS_STEP_PARAM_STATE messages.
     selectStep(voice, pat, stepNr) {
-        this._send(FPS_STEP_SELECT, ((voice & 0x07) << 3) | (pat & 0x07), stepNr & 0x0F);
+        this._send(FPS_STEP_SELECT, ((voice & 0x07) << 3) | (pat & 0x07), stepNr & 0x7F);
+    }
+
+    // Set sub-step active flag (bit 7 of volume).
+    subStepOn(voice, pat, stepNr) {
+        this._send(FPS_SUBSTEP_ON, ((voice & 0x07) << 3) | (pat & 0x07), stepNr & 0x7F);
+    }
+
+    subStepOff(voice, pat, stepNr) {
+        this._send(FPS_SUBSTEP_OFF, ((voice & 0x07) << 3) | (pat & 0x07), stepNr & 0x7F);
+    }
+
+    // Request 8 FPS_SUBSTEP_STATE messages for sub-steps mainStepNr*8 .. mainStepNr*8+7.
+    requestSubStepDump(voice, pat, mainStepNr) {
+        this._send(FPS_SUBSTEP_DUMP_REQ, ((voice & 0x07) << 3) | (pat & 0x07), mainStepNr & 0x0F);
     }
 
     // Set a param on the currently selected step. fieldIds 0-10 per FPS_STEP_PARAM_STATE.
@@ -203,6 +222,10 @@ class FPSMidi {
             const stepNr = (d2 >> 1) & 0x0F;
             const on     = d2 & 0x01;
             this.onStepState?.(voice, pat, stepNr, on);
+        } else if (cmd === FPS_SUBSTEP_STATE) {
+            const subStepInGroup = (d2 >> 1) & 0x07;
+            const active = d2 & 0x01;
+            this.onSubStepState?.(subStepInGroup, active);
         } else if (cmd === FPS_STATE_DUMP && d1 === 0 && d2 === 0) {
             this.onDumpDone?.();
         }

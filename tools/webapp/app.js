@@ -34,6 +34,11 @@ let stepEditorVoice         = 0;
 let stepEditorPat           = 0;
 let stepEditorSelectedStep  = null;
 
+// sub-step editor state (8 sub-steps for the currently selected main step)
+const subStepActive  = new Uint8Array(8); // active flags for current main step's sub-steps
+const subStepBtns    = [];               // 8 sub-step button elements (set in buildStepSection)
+let selectedSubStepNr = 0;              // which sub-step within the main step is selected (0-7)
+
 // fieldIds 0-10: note, vol_val, vol_active, prob_val, prob_skip, p1nr_lo, p1nr_hi, p1val, p2nr_lo, p2nr_hi, p2val
 const selectedStepParams = new Uint8Array(11);
 
@@ -154,6 +159,12 @@ midi.onStepParam = (fieldId, value) => {
     if (fieldId > 10) return;
     selectedStepParams[fieldId] = value;
     updateDetailPanel();
+};
+
+midi.onSubStepState = (subStepInGroup, active) => {
+    subStepActive[subStepInGroup] = active;
+    const btn = subStepBtns[subStepInGroup];
+    if (btn) btn.classList.toggle('active', !!active);
 };
 
 midi.onStepState = (voice, pat, stepNr, on) => {
@@ -724,9 +735,22 @@ function selectStep(stepNr) {
     if (stepBtns[stepNr]) stepBtns[stepNr].classList.add('selected');
     detailStepLabel.textContent = `Step ${stepNr + 1}`;
     detailPanel.style.display = '';
+
+    // Reset sub-step state for this main step
+    subStepActive.fill(0);
+    selectedSubStepNr = 0;
+    for (let k = 0; k < 8; k++) {
+        if (subStepBtns[k]) {
+            subStepBtns[k].classList.remove('active', 'selected');
+            if (k === 0) subStepBtns[k].classList.add('selected');
+        }
+    }
+    midi.requestSubStepDump(stepEditorVoice, stepEditorPat, stepNr);
+
+    // Select first sub-step of this main step for param editing
     selectedStepParams.fill(0);
     updateDetailPanel();
-    midi.selectStep(stepEditorVoice, stepEditorPat, stepNr);
+    midi.selectStep(stepEditorVoice, stepEditorPat, stepNr * 8);
 }
 
 function refreshStepGrid() {
@@ -823,6 +847,43 @@ function buildStepSection() {
     detailStepLabel = document.createElement('div');
     detailStepLabel.className = 'step-detail-label';
     detailPanel.appendChild(detailStepLabel);
+
+    const ssLabel = document.createElement('div');
+    ssLabel.className = 'step-detail-label';
+    ssLabel.textContent = 'Sub-steps';
+    detailPanel.appendChild(ssLabel);
+
+    const ssRow = document.createElement('div');
+    ssRow.className = 'substep-grid';
+
+    for (let k = 0; k < 8; k++) {
+        const btn = document.createElement('button');
+        btn.className = 'substep-btn';
+        btn.textContent = k + 1;
+        btn.addEventListener('click', () => {
+            const mainStep = stepEditorSelectedStep;
+            if (mainStep === null) return;
+            const subStepNr = mainStep * 8 + k;
+            const nowActive = !btn.classList.contains('active');
+            btn.classList.toggle('active', nowActive);
+            subStepActive[k] = nowActive ? 1 : 0;
+            if (nowActive) midi.subStepOn(stepEditorVoice, stepEditorPat, subStepNr);
+            else           midi.subStepOff(stepEditorVoice, stepEditorPat, subStepNr);
+            // Update selected sub-step highlight and param panel
+            if (subStepBtns[selectedSubStepNr])
+                subStepBtns[selectedSubStepNr].classList.remove('selected');
+            selectedSubStepNr = k;
+            btn.classList.add('selected');
+            detailStepLabel.textContent = `Step ${mainStep + 1} › Sub ${k + 1}`;
+            selectedStepParams.fill(0);
+            updateDetailPanel();
+            midi.selectStep(stepEditorVoice, stepEditorPat, subStepNr);
+        });
+        subStepBtns[k] = btn;
+        ssRow.appendChild(btn);
+    }
+
+    detailPanel.appendChild(ssRow);
 
     const dGrid = document.createElement('div');
     dGrid.className = 'param-grid';

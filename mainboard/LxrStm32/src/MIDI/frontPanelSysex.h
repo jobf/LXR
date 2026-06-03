@@ -52,6 +52,10 @@
 #define FPS_STEP_PARAM_STATE 0x18 /* step param (outbound): d1=fieldId(0-10), d2=value        */
 /* fieldIds: 0=note 1=vol_val 2=vol_active 3=prob_val 4=prob_skip
  *           5=p1nr_lo 6=p1nr_hi 7=p1val 8=p2nr_lo 9=p2nr_hi 10=p2val */
+#define FPS_SUBSTEP_ON       0x19  /* set sub-step active:   d1=(voice<<3)|pat, d2=subStepNr(0-127) */
+#define FPS_SUBSTEP_OFF      0x1A  /* clear sub-step active: d1=(voice<<3)|pat, d2=subStepNr(0-127) */
+#define FPS_SUBSTEP_DUMP_REQ 0x1B  /* req 8 sub-step flags:  d1=(voice<<3)|pat, d2=mainStepNr(0-15)*/
+#define FPS_SUBSTEP_STATE    0x1C  /* sub-step flag (outbound): d1=(voice<<3)|pat, d2=(ssInGroup<<1)|active */
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done     */
 
 extern uint8_t fps_mode;

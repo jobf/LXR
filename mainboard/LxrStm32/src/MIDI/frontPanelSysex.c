@@ -35,6 +35,12 @@ static uint8_t fps_activeStepPat   = 0;
 static uint8_t fps_activeStep      = 0;
 static uint8_t fps_paramDumpIdx    = 0xFF; /* 0-10=dumping field N, 0xFF=idle */
 
+/* Sub-step dump state: voice/pat/mainStep to dump, next sub-step in group (0-7), 0xFF=idle */
+static uint8_t fps_subStepDumpVoice    = 0;
+static uint8_t fps_subStepDumpPat      = 0;
+static uint8_t fps_subStepDumpMainStep = 0;
+static uint8_t fps_subStepDumpIdx      = 0xFF; /* 0-7=dumping sub-step N, 0xFF=idle */
+
 static uint8_t fps_prescalerToIndex(uint8_t pre)
 {
     switch (pre) {
@@ -128,8 +134,20 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
         case FPS_STEP_SELECT:
             fps_activeStepVoice = (d1 >> 3) & 0x07;
             fps_activeStepPat   = d1 & 0x07;
-            fps_activeStep      = d2 & 0x0F;
+            fps_activeStep      = d2 & 0x7F;
             fps_paramDumpIdx    = 0;
+            return;
+        case FPS_SUBSTEP_ON:
+            seq_patternSet.seq_subStepPattern[d1 & 0x07][(d1 >> 3) & 0x07][d2].volume |= 0x80;
+            return;
+        case FPS_SUBSTEP_OFF:
+            seq_patternSet.seq_subStepPattern[d1 & 0x07][(d1 >> 3) & 0x07][d2].volume &= ~0x80;
+            return;
+        case FPS_SUBSTEP_DUMP_REQ:
+            fps_subStepDumpVoice    = (d1 >> 3) & 0x07;
+            fps_subStepDumpPat      = d1 & 0x07;
+            fps_subStepDumpMainStep = d2 & 0x0F;
+            fps_subStepDumpIdx      = 0;
             return;
         case FPS_STEP_PARAM_SET: {
             Step *s = &seq_patternSet.seq_subStepPattern[fps_activeStepPat][fps_activeStepVoice][fps_activeStep];
@@ -178,13 +196,13 @@ void fps_sendStateDump(void)
 //------------------------------------------------------
 void fps_tick(void)
 {
-    if (fps_dumpIdx == 0 && fps_stepDumpStep > 15 && fps_paramDumpIdx > 10) return;
+    if (fps_dumpIdx == 0 && fps_stepDumpStep > 15 && fps_paramDumpIdx > 10 && fps_subStepDumpIdx > 7) return;
 
     static uint32_t fps_lastDumpTick = 0;
     if (systick_ticks - fps_lastDumpTick < FPS_DUMP_TICKS) return;
     fps_lastDumpTick = systick_ticks;
 
-    /* Priority: state dump > step dump > param dump */
+    /* Priority: state dump > step dump > param dump > substep dump */
     if (fps_dumpIdx > 0) goto state_dump;
     if (fps_stepDumpStep <= 15) {
         uint8_t on = (seq_patternSet.seq_mainSteps[fps_stepDumpPat][fps_stepDumpVoice] >> fps_stepDumpStep) & 1;
@@ -195,7 +213,7 @@ void fps_tick(void)
             fps_stepDumpStep = 0xFF;
         return;
     }
-    {
+    if (fps_paramDumpIdx <= 10) {
         /* param dump */
         const Step *s = &seq_patternSet.seq_subStepPattern[fps_activeStepPat][fps_activeStepVoice][fps_activeStep];
         uint8_t val;
@@ -215,6 +233,18 @@ void fps_tick(void)
         fps_sendSysEx(FPS_STEP_PARAM_STATE, fps_paramDumpIdx, val);
         if (++fps_paramDumpIdx > 10)
             fps_paramDumpIdx = 0xFF;
+        return;
+    }
+    {
+        /* sub-step dump */
+        uint8_t ssNr = fps_subStepDumpMainStep * 8 + fps_subStepDumpIdx;
+        const Step *ss = &seq_patternSet.seq_subStepPattern[fps_subStepDumpPat][fps_subStepDumpVoice][ssNr];
+        uint8_t active = (ss->volume >> 7) & 0x01;
+        fps_sendSysEx(FPS_SUBSTEP_STATE,
+                      (fps_subStepDumpVoice << 3) | fps_subStepDumpPat,
+                      (uint8_t)((fps_subStepDumpIdx << 1) | active));
+        if (++fps_subStepDumpIdx > 7)
+            fps_subStepDumpIdx = 0xFF;
         return;
     }
 
