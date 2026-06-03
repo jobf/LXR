@@ -40,6 +40,9 @@ const euklidParams = Array.from({length: 7}, () => new Uint8Array(4));
 // Per-track params: [trackNr][paramType] (0=scale, 1=rotation, 2=transposeAmount)
 const trackParams = Array.from({length: 7}, () => new Uint8Array(3));
 
+// Roll skip-first toggle (ROLL_MODE_FIRST_ON/OFF — separate from roll mode slider)
+let skipFirstRollBtn = null;
+
 // Euclidean UI refs (set in buildEuklidSection)
 let euklidTrackSel = null;
 const euklidSliders = []; // [paramType] = {input, display}
@@ -131,6 +134,17 @@ midi.onLfoTarget = (lfoNr, dest) => {
 };
 
 midi.onSeqCC = (subCmd, d2) => {
+    // Roll mode (0x42): values >= ROLL_MODE_FIRST_ON (5) encode the skip-first flag, not the mode
+    if (subCmd === 0x42 && d2 >= 5) {
+        if (skipFirstRollBtn) {
+            // ROLL_MODE_FIRST_OFF(6) = skip first note = toggle On; FIRST_ON(5) = don't skip = Off
+            skipFirstRollBtn._on = (d2 === 6);
+            skipFirstRollBtn.textContent = skipFirstRollBtn._on ? 'On' : 'Off';
+            skipFirstRollBtn.classList.toggle('active', skipFirstRollBtn._on);
+        }
+        return;
+    }
+
     const sl = seqSliders[subCmd];
     if (sl) { sl.input.value = d2; sl.display.textContent = d2; }
 
@@ -673,6 +687,31 @@ function buildGlobalSection() {
     rollGrid.appendChild(buildSeqSlider('Mode',     0x42));
     rollGrid.appendChild(buildSeqSlider('Note',     0x40));
     rollGrid.appendChild(buildSeqSlider('Velocity', 0x41));
+
+    // Skip First Roll toggle — uses ROLL_MODE_FIRST_ON/OFF encoding in subCmd 0x42
+    {
+        const wrap = document.createElement('div');
+        wrap.className = 'param';
+        const lbl = document.createElement('span');
+        lbl.className = 'param-label';
+        lbl.textContent = 'Skip First';
+        const btn = document.createElement('button');
+        btn.className = 'toggle-btn';
+        btn.textContent = 'Off';
+        btn._on = false;
+        btn.addEventListener('click', () => {
+            btn._on = !btn._on;
+            btn.textContent = btn._on ? 'On' : 'Off';
+            btn.classList.toggle('active', btn._on);
+            // _on=true means skip first: send FIRST_OFF(6); _on=false: send FIRST_ON(5)
+            midi.seqCC(0x42, btn._on ? 6 : 5);
+        });
+        wrap.appendChild(lbl);
+        wrap.appendChild(btn);
+        skipFirstRollBtn = btn;
+        rollGrid.appendChild(wrap);
+    }
+
     rollGroup.appendChild(rollGrid);
     body.appendChild(rollGroup);
 

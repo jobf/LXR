@@ -159,11 +159,13 @@ extern uint8_t seq_newVoiceAvailable;
 extern uint8_t seq_tracksLocked;
 extern uint8_t seq_loadFastMode;
 
+extern uint8_t seq_rollRate;
 extern uint8_t seq_rollMode;
 extern uint8_t seq_rollNote;
 extern uint8_t seq_rollVelocity;
 extern uint8_t seq_kitResetFlag;
 extern uint8_t seq_skipFirstRoll;
+extern uint8_t seq_loopLength;
 
 extern uint8_t seq_vMorphAmount[7];
 extern uint8_t seq_vMorphFlag;

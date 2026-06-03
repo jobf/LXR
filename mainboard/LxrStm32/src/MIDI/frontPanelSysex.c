@@ -24,7 +24,8 @@ uint8_t fps_mode = 0;
 
 /* Dump state: 0=idle, 1-127=CC range, 128-254=CC2 range,
  * 255-260=LFO targets, 261-293=global state, 294-321=euclidean,
- * 322-342=track scale/rotation/transpose, 343=transpose on/off, 344=send done */
+ * 322-342=track scale/rotation/transpose, 343=transpose on/off,
+ * 344-351=roll+loop+pattern, 352=send done */
 static uint16_t fps_dumpIdx = 0;
 
 /* Step dump state: voice/pat to dump, next step to send (0-15), 0xFF=idle */
@@ -363,8 +364,27 @@ state_dump:
         fps_sendSysEx(FPS_TRACK_PARAM_STATE, (uint8_t)((2 << 3) | t), seq_transpose_voiceAmount[t]);
     } else if (fps_dumpIdx == 343) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRANSPOSE_ON_OFF, seq_transposeOnOff);
+    } else if (fps_dumpIdx == 344) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_ROLL_RATE, seq_rollRate);
+    } else if (fps_dumpIdx == 345) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_ROLL_NOTE, seq_rollNote);
+    } else if (fps_dumpIdx == 346) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_ROLL_VELOCITY, seq_rollVelocity);
+    } else if (fps_dumpIdx == 347) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_ROLL_MODE, seq_rollMode);
+    } else if (fps_dumpIdx == 348) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_ROLL_MODE,
+                      seq_skipFirstRoll ? ROLL_MODE_FIRST_OFF : ROLL_MODE_FIRST_ON);
+    } else if (fps_dumpIdx == 349) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SET_LOOP, seq_loopLength);
+    } else if (fps_dumpIdx == 350) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SET_PAT_BEAT,
+                      seq_patternSet.seq_patternSettings[frontParser_shownPattern].changeBar);
+    } else if (fps_dumpIdx == 351) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SET_PAT_NEXT,
+                      seq_patternSet.seq_patternSettings[frontParser_shownPattern].nextPattern);
     } else {
-        /* fps_dumpIdx == 344: all state sent, signal done */
+        /* fps_dumpIdx == 352: all state sent, signal done */
         fps_sendSysEx(FPS_STATE_DUMP, 0, 0);
         fps_dumpIdx = 0;
         return;
