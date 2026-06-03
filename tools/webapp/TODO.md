@@ -118,3 +118,53 @@ LFO Target and Velo Dest: midi.setParam clamps values to 0–127, but modTarget 
   ├────────────────┼──────────────────────────┼────────────────────────────────────────────────┤
   │ Pattern change │ CHANGE_PAT (0x0b)        │ Schedule pattern switch                        │
   └────────────────┴──────────────────────────┴────────────────────────────────────────────────┘
+
+
+ ---
+  SOM (Self-Organizing Map)
+  
+  It's a pre-trained 3×3 grid of 9 "nodes", each node containing 128 probability values per track (7 tracks × 128 steps worth of data). On every 8th sub-step, som_tick fires and:
+
+  1. Uses X/Y (-1 to +1 each, mapped from 0-127) to pick which 4 nodes form a quad, then bilinearly interpolates between them to get a probability value per track
+  2. Adds Flux — random noise scaled 0–1, added to each value (makes position imprecise/organic)
+  3. For each track: if that interpolated value > Freq threshold (0-127, per track), trigger the voice with a volume derived from the value
+
+  So X/Y navigates a space of 9 pre-baked rhythmic patterns and you land somewhere between them. Flux blurs your position stochastically. Freq per track sets the "sensitivity" — how
+  likely that track fires at the current position. It's an autonomous generative layer on top of the normal sequencer.
+
+  ---
+  Roll / Flam
+  
+  Roll fires a voice repeatedly at the Rate (subdivisions). Mode controls what triggers it:
+  - Trig — fires on every roll tick regardless of the step grid (always-on roll)
+  - Note — only on active steps, using Roll Note instead of the step's note
+  - Velocity — only on active steps, using Roll Velocity instead of the step's velocity
+  - Both — only on active steps, overrides both note and velocity
+  - All — every tick, overrides both note and velocity
+
+  Skip First skips the first hit of each roll (turns a roll into a true flam — the original step beat is silent, only the repetitions sound).
+
+  ---
+  Loop
+  
+  A step-level loop region. Length 0 = off; non-zero sets a loop length in steps. The sequencer loops back within that window rather than advancing the full pattern. Set while playing
+  to create real-time loop points.
+  - Trig — fires on every roll tick regardless of the step grid (always-on roll)
+  - Note — only on active steps, using Roll Note instead of the step's note
+  - Velocity — only on active steps, using Roll Velocity instead of the step's velocity
+  - Both — only on active steps, overrides both note and velocity
+  - All — every tick, overrides both note and velocity
+
+  Skip First skips the first hit of each roll (turns a roll into a true flam — the original step beat is silent, only the repetitions sound).
+
+  ---
+  Loop
+
+  A step-level loop region. Length 0 = off; non-zero sets a loop length in steps. The sequencer loops back within that window rather than advancing the full pattern. Set while playing
+  to create real-time loop points.
+
+  ---
+  Pattern Beat / Next
+
+  changeBar — after how many bars the pattern changes (1-indexed: value 0 = change every bar, 1 = every 2 bars, etc.). nextPattern — which pattern to jump to when the bar count fires.
+  Together they set up chained pattern sequences without manual intervention.

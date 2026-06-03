@@ -32,6 +32,7 @@ const trackMuteBtns   = [];
 const trackLenInputs  = [];
 const trackChanSels   = [];
 const trackNoteInputs = [];
+const trackRollBtns   = [];
 
 // step editor state: stepGrid[voice][pat][step] = 0|1
 const stepGrid = Array.from({length: 7}, () =>
@@ -632,6 +633,7 @@ function buildGlobalSection() {
     patGrid.appendChild(buildSeqSlider('Pattern Next',     0x1e));
     patGrid.appendChild(buildSeqToggle('Record',           0x1b));
     patGrid.appendChild(buildSeqToggle('Bar Reset',        0x32));
+    patGrid.appendChild(buildSeqToggle('Erase',            0x33));
     patGroup.appendChild(patGrid);
     body.appendChild(patGroup);
 
@@ -720,6 +722,25 @@ function buildGlobalSection() {
         inp.addEventListener('change', () => midi.setTrackNote(i, parseInt(inp.value, 10)));
         cell.appendChild(inp);
         trackNoteInputs[i] = inp;
+    });
+
+    // Roll On/Off
+    const rollRow = tbody.insertRow();
+    rollRow.insertCell().textContent = 'Roll';
+    SEQ_TRACKS.forEach((_, i) => {
+        const cell = rollRow.insertCell();
+        const btn = document.createElement('button');
+        btn.className = 'mute-btn';
+        btn.textContent = '—';
+        btn._on = false;
+        btn.addEventListener('click', () => {
+            btn._on = !btn._on;
+            btn.classList.toggle('active', btn._on);
+            btn.textContent = btn._on ? 'R' : '—';
+            midi.setRollOnOff(i, btn._on ? 1 : 0);
+        });
+        cell.appendChild(btn);
+        trackRollBtns[i] = btn;
     });
 
     trackGroup.appendChild(table);
@@ -1164,6 +1185,12 @@ function buildEuklidSection() {
         }
     });
     body.appendChild(resetBtn);
+
+    const clearRotBtn = document.createElement('button');
+    clearRotBtn.className = 'toggle-btn';
+    clearRotBtn.textContent = 'Clear Rotation (All)';
+    clearRotBtn.addEventListener('click', () => midi.seqCC(0x47, 0));
+    body.appendChild(clearRotBtn);
 
     body.appendChild(dGrid);
     details.appendChild(body);

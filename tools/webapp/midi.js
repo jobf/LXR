@@ -25,6 +25,7 @@ const FPS_TRACK_PARAM_SET   = 0x1F;
 const FPS_TRACK_PARAM_STATE = 0x20;
 const FPS_SOM_FREQ          = 0x21;
 const FPS_GLOB_CC           = 0x22;
+const FPS_ROLL_ON_OFF       = 0x23;
 const FPS_STATE_DUMP        = 0x7F;
 
 const FRONT_GLOB_FETCH        = 0x01;
@@ -191,6 +192,11 @@ class FPSMidi {
     // Set a per-track param. paramType: 0=scale(0-7), 1=rotation(0-15), 2=transposeAmount(0-127), 3=transposeOnOff(0-1).
     setTrackParam(trackNr, paramType, value) {
         this._send(FPS_TRACK_PARAM_SET, ((paramType & 0x03) << 3) | (trackNr & 0x07), value & 0x7F);
+    }
+
+    // voice: 0-6, onOff: 0=off 1=on
+    setRollOnOff(voice, onOff) {
+        this._send(FPS_ROLL_ON_OFF, voice & 0x07, onOff ? 1 : 0);
     }
 
     // Set SOM freq for a specific track (write-only, no dump).

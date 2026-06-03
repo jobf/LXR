@@ -62,6 +62,7 @@
 /* paramType: 0=scale(0-7), 1=rotation(0-15), 2=transpose_amount(0-127) */
 #define FPS_SOM_FREQ      0x21  /* SOM freq per track: d1=trackNr(0-6), d2=freq(0-127)  */
 #define FPS_GLOB_CC       0x22  /* global AVR device settings: d1=FRONT_GLOB_* sub-cmd, d2=value */
+#define FPS_ROLL_ON_OFF   0x23  /* roll on/off per voice: d1=trackNr(0-6), d2=onOff(0/1)         */
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done     */
 
 /* FRONT_GLOB_CC sub-commands (also used as GLOB_CC sub-commands on the AVR) */
