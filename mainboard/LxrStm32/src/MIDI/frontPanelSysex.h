@@ -62,6 +62,7 @@
 #define FPS_TRACK_PARAM_SET  0x1F  /* set per-track param: d1=(paramType<<3)|trackNr, d2=value      */
 #define FPS_TRACK_PARAM_STATE 0x20 /* per-track param (outbound): d1=(paramType<<3)|trackNr, d2=value */
 /* paramType: 0=scale(0-7), 1=rotation(0-15), 2=transpose_amount(0-127) */
+#define FPS_SOM_FREQ      0x21  /* SOM freq per track: d1=trackNr(0-6), d2=freq(0-127)  */
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done     */
 
 extern uint8_t fps_mode;

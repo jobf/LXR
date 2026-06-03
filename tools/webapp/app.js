@@ -1161,6 +1161,82 @@ function buildTrackParamsSection() {
     return details;
 }
 
+function buildSomSection() {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'SOM';
+    details.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'voice-body';
+
+    // Global X / Y / Flux sliders
+    const globalGroup = document.createElement('div');
+    globalGroup.className = 'group';
+    const globalH = document.createElement('h3');
+    globalH.textContent = 'Global';
+    globalGroup.appendChild(globalH);
+
+    const globalGrid = document.createElement('div');
+    globalGrid.className = 'param-grid';
+    globalGrid.appendChild(buildSeqSlider('X',    0x29));
+    globalGrid.appendChild(buildSeqSlider('Y',    0x2a));
+    globalGrid.appendChild(buildSeqSlider('Flux', 0x2b));
+    globalGroup.appendChild(globalGrid);
+    body.appendChild(globalGroup);
+
+    // Per-track Freq slider
+    const freqGroup = document.createElement('div');
+    freqGroup.className = 'group';
+    const freqH = document.createElement('h3');
+    freqH.textContent = 'Freq (per track)';
+    freqGroup.appendChild(freqH);
+
+    const freqGrid = document.createElement('div');
+    freqGrid.className = 'param-grid';
+
+    const trackSel = document.createElement('select');
+    trackSel.className = 'track-sel';
+    SEQ_TRACKS.forEach((name, i) => trackSel.appendChild(new Option(name, i)));
+
+    const trackWrap = document.createElement('div');
+    trackWrap.className = 'param';
+    const trackLbl = document.createElement('span');
+    trackLbl.className = 'param-label';
+    trackLbl.textContent = 'Track';
+    trackWrap.appendChild(trackLbl);
+    trackWrap.appendChild(trackSel);
+    freqGrid.appendChild(trackWrap);
+
+    const freqInp = document.createElement('input');
+    freqInp.type = 'range'; freqInp.min = 0; freqInp.max = 127; freqInp.value = 0;
+    const freqDisp = document.createElement('span');
+    freqDisp.className = 'param-value';
+    freqDisp.textContent = '0';
+
+    freqInp.addEventListener('input', () => {
+        const v = parseInt(freqInp.value, 10);
+        freqDisp.textContent = v;
+        midi.setSomFreq(parseInt(trackSel.value, 10), v);
+    });
+
+    const freqWrap = document.createElement('div');
+    freqWrap.className = 'param';
+    const freqLbl = document.createElement('span');
+    freqLbl.className = 'param-label';
+    freqLbl.textContent = 'Freq';
+    freqWrap.appendChild(freqLbl);
+    freqWrap.appendChild(freqInp);
+    freqWrap.appendChild(freqDisp);
+    freqGrid.appendChild(freqWrap);
+
+    freqGroup.appendChild(freqGrid);
+    body.appendChild(freqGroup);
+
+    details.appendChild(body);
+    return details;
+}
+
 function buildUI() {
     const container = document.getElementById('voices');
     container.innerHTML = '';
@@ -1173,6 +1249,7 @@ function buildUI() {
     container.appendChild(buildStepSection());
     container.appendChild(buildEuklidSection());
     container.appendChild(buildTrackParamsSection());
+    container.appendChild(buildSomSection());
     container.appendChild(buildGlobalSection());
 }
 

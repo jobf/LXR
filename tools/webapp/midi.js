@@ -23,6 +23,7 @@ const FPS_EUKLID_SET        = 0x1D;
 const FPS_EUKLID_STATE      = 0x1E;
 const FPS_TRACK_PARAM_SET   = 0x1F;
 const FPS_TRACK_PARAM_STATE = 0x20;
+const FPS_SOM_FREQ          = 0x21;
 const FPS_STATE_DUMP        = 0x7F;
 
 const SYSEX_START = 0xF0;
@@ -177,6 +178,11 @@ class FPSMidi {
     // Set a per-track param. paramType: 0=scale(0-7), 1=rotation(0-15), 2=transposeAmount(0-127), 3=transposeOnOff(0-1).
     setTrackParam(trackNr, paramType, value) {
         this._send(FPS_TRACK_PARAM_SET, ((paramType & 0x03) << 3) | (trackNr & 0x07), value & 0x7F);
+    }
+
+    // Set SOM freq for a specific track (write-only, no dump).
+    setSomFreq(trackNr, freq) {
+        this._send(FPS_SOM_FREQ, trackNr & 0x07, freq & 0x7F);
     }
 
     // Set a param on the currently selected step. fieldIds 0-10 per FPS_STEP_PARAM_STATE.

@@ -14,6 +14,7 @@
 #include "../globals.h"
 #include "../Sequencer/sequencer.h"
 #include "../Sequencer/EuklidGenerator.h"
+#include "../Sequencer/SomGenerator.h"
 #include "../DSPAudio/DrumVoice.h"
 #include "../DSPAudio/Snare.h"
 #include "../DSPAudio/CymbalVoice.h"
@@ -172,6 +173,9 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
             }
             return;
         }
+        case FPS_SOM_FREQ:
+            som_setFreq(d2, d1 & 0x07);
+            return;
         case FPS_STEP_PARAM_SET: {
             Step *s = &seq_patternSet.seq_subStepPattern[fps_activeStepPat][fps_activeStepVoice][fps_activeStep];
             switch (d1) {
