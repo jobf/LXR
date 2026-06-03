@@ -187,6 +187,21 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
         case FPS_ROLL_ON_OFF:
             seq_rollChange(d1 & 0x07, d2 & 0x01);
             return;
+        case FPS_CLEAR_TRACK:
+            seq_clearTrack(d1 & 0x07, frontParser_shownPattern);
+            return;
+        case FPS_COPY_TRACK:
+            seq_copyTrack(d1 & 0x07, d2 & 0x07, frontParser_shownPattern);
+            return;
+        case FPS_COPY_PATTERN:
+            seq_copyPattern(d1 & 0x07, d2 & 0x07);
+            return;
+        case FPS_COPY_TRACK_PATTERN:
+            seq_copyTrackPattern(d1 & 0x07, d2 & 0x07, frontParser_shownPattern);
+            return;
+        case FPS_CLEAR_AUTOM:
+            seq_clearAutomation(d1 & 0x07, frontParser_shownPattern, d2 & 0x01);
+            return;
         case FPS_STEP_PARAM_SET: {
             Step *s = &seq_patternSet.seq_subStepPattern[fps_activeStepPat][fps_activeStepVoice][fps_activeStep];
             switch (d1) {

@@ -556,6 +556,32 @@ function buildSeqToggle(label, subCmd) {
     return wrap;
 }
 
+function buildArmBtn(label, onFire) {
+    const btn = document.createElement('button');
+    btn.className = 'toggle-btn';
+    btn.textContent = label;
+    btn._armed = false;
+    let _timer = null;
+    const disarm = () => {
+        btn._armed = false;
+        btn.textContent = label;
+        btn.classList.remove('armed');
+        clearTimeout(_timer);
+    };
+    btn.addEventListener('click', () => {
+        if (!btn._armed) {
+            btn._armed = true;
+            btn.textContent = 'Confirm?';
+            btn.classList.add('armed');
+            _timer = setTimeout(disarm, 3000);
+        } else {
+            disarm();
+            onFire();
+        }
+    });
+    return btn;
+}
+
 function buildGlobToggle(label, subCmd) {
     const wrap = document.createElement('div');
     wrap.className = 'param';
@@ -743,8 +769,113 @@ function buildGlobalSection() {
         trackRollBtns[i] = btn;
     });
 
+    // Clear Track
+    const clearTrackRow = tbody.insertRow();
+    clearTrackRow.insertCell().textContent = 'Clear Track';
+    SEQ_TRACKS.forEach((_, i) => {
+        const cell = clearTrackRow.insertCell();
+        cell.appendChild(buildArmBtn('Clear', () => midi.clearTrack(i)));
+    });
+
+    // Clear Automation P1 / P2
+    ['Clear P1', 'Clear P2'].forEach((label, slot) => {
+        const row = tbody.insertRow();
+        row.insertCell().textContent = label;
+        SEQ_TRACKS.forEach((_, i) => {
+            const cell = row.insertCell();
+            cell.appendChild(buildArmBtn('Clear', () => midi.clearAutomation(i, slot)));
+        });
+    });
+
     trackGroup.appendChild(table);
     body.appendChild(trackGroup);
+
+    // -- Utilities group --
+    const utilGroup = document.createElement('div');
+    utilGroup.className = 'group';
+    const utilH = document.createElement('h3');
+    utilH.textContent = 'Utilities';
+    utilGroup.appendChild(utilH);
+
+    const utilGrid = document.createElement('div');
+    utilGrid.className = 'param-grid';
+
+    const PAT_OPTIONS = Array.from({length: 8}, (_, i) => ({ label: String(i + 1), value: i }));
+
+    // Copy Track
+    {
+        const wrap = document.createElement('div');
+        wrap.className = 'param';
+        const lbl = document.createElement('span');
+        lbl.className = 'param-label';
+        lbl.textContent = 'Copy Track';
+        const srcSel = document.createElement('select');
+        srcSel.className = 'track-sel';
+        SEQ_TRACKS.forEach((name, i) => srcSel.appendChild(new Option(name, i)));
+        const arrow = document.createElement('span');
+        arrow.textContent = ' → ';
+        const dstSel = document.createElement('select');
+        dstSel.className = 'track-sel';
+        SEQ_TRACKS.forEach((name, i) => dstSel.appendChild(new Option(name, i)));
+        wrap.appendChild(lbl);
+        wrap.appendChild(srcSel);
+        wrap.appendChild(arrow);
+        wrap.appendChild(dstSel);
+        wrap.appendChild(buildArmBtn('Copy', () =>
+            midi.copyTrack(parseInt(srcSel.value, 10), parseInt(dstSel.value, 10))));
+        utilGrid.appendChild(wrap);
+    }
+
+    // Copy Pattern
+    {
+        const wrap = document.createElement('div');
+        wrap.className = 'param';
+        const lbl = document.createElement('span');
+        lbl.className = 'param-label';
+        lbl.textContent = 'Copy Pattern';
+        const srcSel = document.createElement('select');
+        srcSel.className = 'track-sel';
+        PAT_OPTIONS.forEach(o => srcSel.appendChild(new Option(o.label, o.value)));
+        const arrow = document.createElement('span');
+        arrow.textContent = ' → ';
+        const dstSel = document.createElement('select');
+        dstSel.className = 'track-sel';
+        PAT_OPTIONS.forEach(o => dstSel.appendChild(new Option(o.label, o.value)));
+        wrap.appendChild(lbl);
+        wrap.appendChild(srcSel);
+        wrap.appendChild(arrow);
+        wrap.appendChild(dstSel);
+        wrap.appendChild(buildArmBtn('Copy', () =>
+            midi.copyPattern(parseInt(srcSel.value, 10), parseInt(dstSel.value, 10))));
+        utilGrid.appendChild(wrap);
+    }
+
+    // Copy Track to Pattern
+    {
+        const wrap = document.createElement('div');
+        wrap.className = 'param';
+        const lbl = document.createElement('span');
+        lbl.className = 'param-label';
+        lbl.textContent = 'Copy Track→Pat';
+        const trackSel = document.createElement('select');
+        trackSel.className = 'track-sel';
+        SEQ_TRACKS.forEach((name, i) => trackSel.appendChild(new Option(name, i)));
+        const arrow = document.createElement('span');
+        arrow.textContent = ' → ';
+        const patSel = document.createElement('select');
+        patSel.className = 'track-sel';
+        PAT_OPTIONS.forEach(o => patSel.appendChild(new Option(o.label, o.value)));
+        wrap.appendChild(lbl);
+        wrap.appendChild(trackSel);
+        wrap.appendChild(arrow);
+        wrap.appendChild(patSel);
+        wrap.appendChild(buildArmBtn('Copy', () =>
+            midi.copyTrackPattern(parseInt(trackSel.value, 10), parseInt(patSel.value, 10))));
+        utilGrid.appendChild(wrap);
+    }
+
+    utilGroup.appendChild(utilGrid);
+    body.appendChild(utilGroup);
 
     // -- Roll group --
     const rollGroup = document.createElement('div');

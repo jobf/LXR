@@ -246,6 +246,12 @@ summary:hover { background: var(--card); }
     color: var(--accent);
 }
 
+.toggle-btn.armed {
+    background: #2a0e0e;
+    border-color: #cc3333;
+    color: #ff6666;
+}
+
 /* ── Track settings table ── */
 
 .track-table {

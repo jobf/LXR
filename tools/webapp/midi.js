@@ -26,6 +26,11 @@ const FPS_TRACK_PARAM_STATE = 0x20;
 const FPS_SOM_FREQ          = 0x21;
 const FPS_GLOB_CC           = 0x22;
 const FPS_ROLL_ON_OFF       = 0x23;
+const FPS_CLEAR_TRACK        = 0x24;
+const FPS_COPY_TRACK         = 0x25;
+const FPS_COPY_PATTERN       = 0x26;
+const FPS_COPY_TRACK_PATTERN = 0x27;
+const FPS_CLEAR_AUTOM        = 0x28;
 const FPS_STATE_DUMP        = 0x7F;
 
 const FRONT_GLOB_FETCH        = 0x01;
@@ -197,6 +202,29 @@ class FPSMidi {
     // voice: 0-6, onOff: 0=off 1=on
     setRollOnOff(voice, onOff) {
         this._send(FPS_ROLL_ON_OFF, voice & 0x07, onOff ? 1 : 0);
+    }
+
+    clearTrack(trackNr) {
+        this._send(FPS_CLEAR_TRACK, trackNr & 0x07, 0);
+    }
+
+    // Copies track within the currently shown pattern.
+    copyTrack(srcTrack, dstTrack) {
+        this._send(FPS_COPY_TRACK, srcTrack & 0x07, dstTrack & 0x07);
+    }
+
+    copyPattern(srcPat, dstPat) {
+        this._send(FPS_COPY_PATTERN, srcPat & 0x07, dstPat & 0x07);
+    }
+
+    // Copies one track from the shown pattern into dstPat.
+    copyTrackPattern(trackNr, dstPat) {
+        this._send(FPS_COPY_TRACK_PATTERN, trackNr & 0x07, dstPat & 0x07);
+    }
+
+    // slot: 0=P1, 1=P2
+    clearAutomation(voice, slot) {
+        this._send(FPS_CLEAR_AUTOM, voice & 0x07, slot & 0x01);
     }
 
     // Set SOM freq for a specific track (write-only, no dump).
