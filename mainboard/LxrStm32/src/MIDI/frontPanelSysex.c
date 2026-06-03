@@ -427,8 +427,10 @@ state_dump:
     } else if (fps_dumpIdx <= 366) {
         uint8_t i = (uint8_t)(fps_dumpIdx - 362);
         fps_sendSysEx(FPS_GLOB_CC, (uint8_t)(i + 1), fps_globCache[i]);
+    } else if (fps_dumpIdx == 367) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SOM_MODE_ON_OFF, seq_SomModeActive);
     } else {
-        /* fps_dumpIdx == 367: all state sent, signal done */
+        /* fps_dumpIdx == 368: all state sent, signal done */
         fps_sendSysEx(FPS_STATE_DUMP, 0, 0);
         fps_dumpIdx = 0;
         return;

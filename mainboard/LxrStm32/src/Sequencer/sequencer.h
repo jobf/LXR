@@ -166,6 +166,7 @@ extern uint8_t seq_rollVelocity;
 extern uint8_t seq_kitResetFlag;
 extern uint8_t seq_skipFirstRoll;
 extern uint8_t seq_loopLength;
+extern uint8_t seq_SomModeActive;
 
 extern uint8_t seq_vMorphAmount[7];
 extern uint8_t seq_vMorphFlag;
@@ -274,6 +275,8 @@ void seq_addNote(uint8_t trackNr,uint8_t vel, uint8_t note);
 void seq_setRecordingMode(uint8_t active);
 //------------------------------------------------------------------------------
 void seq_setErasingMode(uint8_t active);
+//------------------------------------------------------------------------------
+void seq_setSomMode(uint8_t active);
 //------------------------------------------------------------------------------
 void seq_clearTrack(uint8_t trackNr, uint8_t pattern);
 //------------------------------------------------------------------------------

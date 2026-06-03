@@ -113,7 +113,7 @@ uint8_t seq_lastMasterStep[NUM_TRACKS];		//keeps track of the last triggered mas
 
 float seq_shuffle = 0;
 
-static uint8_t seq_SomModeActive = 0;
+uint8_t seq_SomModeActive = 0;
 
 static int8_t seq_armedArmedAutomationStep = -1;
 static int8_t seq_armedArmedAutomationTrack = -1;
@@ -1850,6 +1850,12 @@ void seq_setRecordingMode(uint8_t active)
 void seq_setErasingMode(uint8_t active)
 {
    seq_eraseActive = active;
+}
+
+//------------------------------------------------------------------------------
+void seq_setSomMode(uint8_t active)
+{
+   seq_SomModeActive = active;
 }
 
 //------------------------------------------------------------------------------
