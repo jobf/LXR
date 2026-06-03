@@ -34,6 +34,13 @@ let stepEditorVoice         = 0;
 let stepEditorPat           = 0;
 let stepEditorSelectedStep  = null;
 
+// Euclidean params per track: [trackNr][paramType] (0=length, 1=steps, 2=rotation, 3=substepRotation)
+const euklidParams = Array.from({length: 7}, () => new Uint8Array(4));
+
+// Euclidean UI refs (set in buildEuklidSection)
+let euklidTrackSel = null;
+const euklidSliders = []; // [paramType] = {input, display}
+
 // sub-step editor state (8 sub-steps for the currently selected main step)
 const subStepActive  = new Uint8Array(8); // active flags for current main step's sub-steps
 const subStepBtns    = [];               // 8 sub-step button elements (set in buildStepSection)
@@ -165,6 +172,14 @@ midi.onSubStepState = (subStepInGroup, active) => {
     subStepActive[subStepInGroup] = active;
     const btn = subStepBtns[subStepInGroup];
     if (btn) btn.classList.toggle('active', !!active);
+};
+
+midi.onEuklidState = (trackNr, paramType, value) => {
+    euklidParams[trackNr][paramType] = value;
+    if (euklidTrackSel && parseInt(euklidTrackSel.value, 10) === trackNr) {
+        const s = euklidSliders[paramType];
+        if (s) { s.input.value = value; s.display.textContent = value; }
+    }
 };
 
 midi.onStepState = (voice, pat, stepNr, on) => {
@@ -957,6 +972,102 @@ function buildStepSection() {
     return details;
 }
 
+function buildEuklidSection() {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Euclidean';
+    details.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'voice-body';
+
+    // Track selector
+    const selRow = document.createElement('div');
+    selRow.className = 'param-grid';
+
+    euklidTrackSel = document.createElement('select');
+    euklidTrackSel.className = 'track-sel';
+    SEQ_TRACKS.forEach((name, i) => euklidTrackSel.appendChild(new Option(name, i)));
+
+    const trackWrap = document.createElement('div');
+    trackWrap.className = 'param';
+    const trackLbl = document.createElement('span');
+    trackLbl.className = 'param-label';
+    trackLbl.textContent = 'Track';
+    trackWrap.appendChild(trackLbl);
+    trackWrap.appendChild(euklidTrackSel);
+    selRow.appendChild(trackWrap);
+    body.appendChild(selRow);
+
+    const dGrid = document.createElement('div');
+    dGrid.className = 'param-grid';
+
+    const EUKLID_DEFS = [
+        { label: 'Length',            min: 1, max: 16, type: 0 },
+        { label: 'Steps',             min: 1, max: 16, type: 1 },
+        { label: 'Rotation',          min: 0, max: 15, type: 2 },
+        { label: 'Sub-step Rotation', min: 0, max: 15, type: 3 },
+    ];
+
+    for (const { label, min, max, type } of EUKLID_DEFS) {
+        const wrap = document.createElement('div');
+        wrap.className = 'param';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'param-label';
+        lbl.textContent = label;
+
+        const inp = document.createElement('input');
+        inp.type = 'range'; inp.min = min; inp.max = max; inp.value = min;
+
+        const disp = document.createElement('span');
+        disp.className = 'param-value';
+        disp.textContent = min;
+
+        inp.addEventListener('input', () => {
+            const v = parseInt(inp.value, 10);
+            const t = parseInt(euklidTrackSel.value, 10);
+            disp.textContent = v;
+            euklidParams[t][type] = v;
+            midi.setEuklid(t, type, v);
+            if (type > 0) midi.requestStepDump(t, stepEditorPat);
+        });
+
+        wrap.appendChild(lbl);
+        wrap.appendChild(inp);
+        wrap.appendChild(disp);
+        dGrid.appendChild(wrap);
+        euklidSliders[type] = { input: inp, display: disp };
+    }
+
+    euklidTrackSel.addEventListener('change', () => {
+        const t = parseInt(euklidTrackSel.value, 10);
+        for (let pt = 0; pt < 4; pt++) {
+            const s = euklidSliders[pt];
+            if (s) { s.input.value = euklidParams[t][pt]; s.display.textContent = euklidParams[t][pt]; }
+        }
+    });
+
+    const resetBtn = document.createElement('button');
+    resetBtn.className = 'toggle-btn';
+    resetBtn.textContent = 'Reset';
+    resetBtn.addEventListener('click', () => {
+        const t = parseInt(euklidTrackSel.value, 10);
+        const defaults = [16, 16, 0, 0]; // length, steps, rotation, substepRotation
+        for (let pt = 0; pt < 4; pt++) {
+            euklidParams[t][pt] = defaults[pt];
+            midi.setEuklid(t, pt, defaults[pt]);
+            const s = euklidSliders[pt];
+            if (s) { s.input.value = defaults[pt]; s.display.textContent = defaults[pt]; }
+        }
+    });
+    body.appendChild(resetBtn);
+
+    body.appendChild(dGrid);
+    details.appendChild(body);
+    return details;
+}
+
 function buildUI() {
     const container = document.getElementById('voices');
     container.innerHTML = '';
@@ -967,6 +1078,7 @@ function buildUI() {
     }
 
     container.appendChild(buildStepSection());
+    container.appendChild(buildEuklidSection());
     container.appendChild(buildGlobalSection());
 }
 

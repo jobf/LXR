@@ -13,6 +13,7 @@
 #include "../Hardware/TriggerOut.h"
 #include "../globals.h"
 #include "../Sequencer/sequencer.h"
+#include "../Sequencer/EuklidGenerator.h"
 #include "../DSPAudio/DrumVoice.h"
 #include "../DSPAudio/Snare.h"
 #include "../DSPAudio/CymbalVoice.h"
@@ -149,6 +150,17 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
             fps_subStepDumpMainStep = d2 & 0x0F;
             fps_subStepDumpIdx      = 0;
             return;
+        case FPS_EUKLID_SET: {
+            uint8_t track = d1 & 0x07;
+            uint8_t pat   = frontParser_shownPattern;
+            switch ((d1 >> 3) & 0x03) {
+                case 0: euklid_setLength(track, pat, d2);          break;
+                case 1: euklid_setSteps(track, d2, pat);           break;
+                case 2: euklid_setRotation(track, d2, pat);        break;
+                case 3: euklid_setSubStepRotation(track, d2, pat); break;
+            }
+            return;
+        }
         case FPS_STEP_PARAM_SET: {
             Step *s = &seq_patternSet.seq_subStepPattern[fps_activeStepPat][fps_activeStepVoice][fps_activeStep];
             switch (d1) {
@@ -309,8 +321,21 @@ state_dump:
         /* Track lengths: indices 287-293 → tracks 0-6 */
         uint8_t t = (uint8_t)(fps_dumpIdx - 287);
         fps_sendSysEx(FPS_TRACK_LEN, t, seq_getTrackLength(t));
+    } else if (fps_dumpIdx <= 321) {
+        /* Euclidean params: indices 294-321 → 7 tracks × 4 params (group by track) */
+        uint8_t i         = (uint8_t)(fps_dumpIdx - 294);
+        uint8_t trackNr   = i >> 2;   /* 0-6 */
+        uint8_t paramType = i & 0x03; /* 0=length 1=steps 2=rotation 3=substep_rotation */
+        uint8_t val;
+        switch (paramType) {
+            case 0:  val = euklid_getLength(trackNr);           break;
+            case 1:  val = euklid_getSteps(trackNr);            break;
+            case 2:  val = euklid_getRotation(trackNr);         break;
+            default: val = euklid_getSubStepRotation(trackNr);  break;
+        }
+        fps_sendSysEx(FPS_EUKLID_STATE, (uint8_t)((paramType << 3) | trackNr), val);
     } else {
-        /* fps_dumpIdx == 294: all state sent, signal done */
+        /* fps_dumpIdx == 322: all state sent, signal done */
         fps_sendSysEx(FPS_STATE_DUMP, 0, 0);
         fps_dumpIdx = 0;
         return;

@@ -56,6 +56,9 @@
 #define FPS_SUBSTEP_OFF      0x1A  /* clear sub-step active: d1=(voice<<3)|pat, d2=subStepNr(0-127) */
 #define FPS_SUBSTEP_DUMP_REQ 0x1B  /* req 8 sub-step flags:  d1=(voice<<3)|pat, d2=mainStepNr(0-15)*/
 #define FPS_SUBSTEP_STATE    0x1C  /* sub-step flag (outbound): d1=(voice<<3)|pat, d2=(ssInGroup<<1)|active */
+#define FPS_EUKLID_SET       0x1D  /* set Euclidean param: d1=(paramType<<3)|trackNr, d2=value      */
+#define FPS_EUKLID_STATE     0x1E  /* Euclidean state (outbound): d1=(paramType<<3)|trackNr, d2=value */
+/* paramType: 0=length(1-16), 1=steps(1-16), 2=rotation(0-15), 3=substep_rotation(0-15) */
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done     */
 
 extern uint8_t fps_mode;
