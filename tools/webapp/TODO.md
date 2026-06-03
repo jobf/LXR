@@ -72,3 +72,49 @@ LFO Target and Velo Dest: midi.setParam clamps values to 0–127, but modTarget 
   write all the changes.
 
   
+
+  a structured picture of what's reachable but not yet exposed.
+
+  ---
+  What's already handled but unexposed in the web app
+  
+  All of the following are handled by frontParser_dispatchMsg (the same path FPS_SEQ_CC uses), so no new FPS opcodes are needed for the set side — just new sub-commands piggybacking on
+  the existing passthrough. The gap is purely UI + dump.
+
+  Per-track params (need voice/track selection context)
+
+  ┌──────────────────┬────────────────────────────────────────────────────────────────────────────┬──────────────────────────────────────────────────────┐
+  │     Feature      │                               Sub-command(s)                               │                     What it does                     │
+  ├──────────────────┼────────────────────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────┤
+  │ Euclidean rhythm │ LENGTH (0x17), STEPS (0x18), ROTATION (0x35), SUBSTEP_ROTATION (0x46)      │ Generate Euclidean beat patterns; 4 values per track │
+  ├──────────────────┼────────────────────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────┤
+  │ Track scale      │ TRACK_SCALE (0x3c)                                                         │ Quantize the track's notes to a musical scale        │
+  ├──────────────────┼────────────────────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────┤
+  │ Track rotation   │ TRACK_ROTATION (0x34)                                                      │ Shift the track's start point 0-15 steps             │
+  ├──────────────────┼────────────────────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────┤
+  │ Transpose amount │ TRANSPOSE (0x43)                                                           │ Per-track transpose in semitones                     │
+  ├──────────────────┼────────────────────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────┤
+  │ Transpose on/off │ TRANSPOSE_ON_OFF (0x44)                                                    │ Enable/disable transpose                             │
+  ├──────────────────┼────────────────────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────┤
+  │ Roll params      │ ROLL_RATE (0x11), ROLL_NOTE (0x40), ROLL_VELOCITY (0x41), ROLL_MODE (0x42) │ Flam/roll behavior per voice                         │
+  ├──────────────────┼────────────────────────────────────────────────────────────────────────────┼──────────────────────────────────────────────────────┤
+  │ Roll on/off      │ ROLL_ON_OFF (0x10)                                                         │ Enable roll for a voice                              │
+  └──────────────────┴────────────────────────────────────────────────────────────────────────────┴──────────────────────────────────────────────────────┘
+
+  Global/pattern-level params
+
+  ┌────────────────┬──────────────────────────┬────────────────────────────────────────────────┐
+  │    Feature     │      Sub-command(s)      │                  What it does                  │
+  ├────────────────┼──────────────────────────┼────────────────────────────────────────────────┤
+  │ SOM X/Y        │ POSX (0x29), POSY (0x2a) │ Self-organizing map position (generative mode) │
+  ├────────────────┼──────────────────────────┼────────────────────────────────────────────────┤
+  │ SOM Flux       │ FLUX (0x2b)              │ SOM variation amount                           │
+  ├────────────────┼──────────────────────────┼────────────────────────────────────────────────┤
+  │ SOM Freq       │ SOM_FREQ (0x2c)          │ SOM frequency per track                        │
+  ├────────────────┼──────────────────────────┼────────────────────────────────────────────────┤
+  │ Set loop       │ SET_LOOP (0x45)          │ Set loop point                                 │
+  ├────────────────┼──────────────────────────┼────────────────────────────────────────────────┤
+  │ Record mode    │ REC_ON_OFF (0x1B)        │ Toggle sequencer recording                     │
+  ├────────────────┼──────────────────────────┼────────────────────────────────────────────────┤
+  │ Pattern change │ CHANGE_PAT (0x0b)        │ Schedule pattern switch                        │
+  └────────────────┴──────────────────────────┴────────────────────────────────────────────────┘

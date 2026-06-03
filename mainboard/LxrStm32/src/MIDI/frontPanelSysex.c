@@ -22,7 +22,8 @@
 uint8_t fps_mode = 0;
 
 /* Dump state: 0=idle, 1-127=CC range, 128-254=CC2 range,
- * 255-260=LFO targets (one per LFO), 261-293=global state, 294=send done signal */
+ * 255-260=LFO targets, 261-293=global state, 294-321=euclidean,
+ * 322-342=track scale/rotation/transpose, 343=transpose on/off, 344=send done */
 static uint16_t fps_dumpIdx = 0;
 
 /* Step dump state: voice/pat to dump, next step to send (0-15), 0xFF=idle */
@@ -158,6 +159,16 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
                 case 1: euklid_setSteps(track, d2, pat);           break;
                 case 2: euklid_setRotation(track, d2, pat);        break;
                 case 3: euklid_setSubStepRotation(track, d2, pat); break;
+            }
+            return;
+        }
+        case FPS_TRACK_PARAM_SET: {
+            uint8_t track = d1 & 0x07;
+            switch ((d1 >> 3) & 0x03) {
+                case 0: seq_setTrackScale(track, d2);                break;
+                case 1: seq_setTrackRotation(track, d2);             break;
+                case 2: seq_transpose_voiceAmount[track] = d2;       break;
+                case 3: seq_transposeOnOff = d2;                     break;
             }
             return;
         }
@@ -334,8 +345,22 @@ state_dump:
             default: val = euklid_getSubStepRotation(trackNr);  break;
         }
         fps_sendSysEx(FPS_EUKLID_STATE, (uint8_t)((paramType << 3) | trackNr), val);
+    } else if (fps_dumpIdx <= 328) {
+        /* Track scale: indices 322-328 → tracks 0-6 */
+        uint8_t t = (uint8_t)(fps_dumpIdx - 322);
+        fps_sendSysEx(FPS_TRACK_PARAM_STATE, (uint8_t)((0 << 3) | t), seq_getTrackScale(t));
+    } else if (fps_dumpIdx <= 335) {
+        /* Track rotation: indices 329-335 → tracks 0-6 */
+        uint8_t t = (uint8_t)(fps_dumpIdx - 329);
+        fps_sendSysEx(FPS_TRACK_PARAM_STATE, (uint8_t)((1 << 3) | t), seq_getTrackRotation(t));
+    } else if (fps_dumpIdx <= 342) {
+        /* Transpose amount: indices 336-342 → tracks 0-6 */
+        uint8_t t = (uint8_t)(fps_dumpIdx - 336);
+        fps_sendSysEx(FPS_TRACK_PARAM_STATE, (uint8_t)((2 << 3) | t), seq_transpose_voiceAmount[t]);
+    } else if (fps_dumpIdx == 343) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRANSPOSE_ON_OFF, seq_transposeOnOff);
     } else {
-        /* fps_dumpIdx == 322: all state sent, signal done */
+        /* fps_dumpIdx == 344: all state sent, signal done */
         fps_sendSysEx(FPS_STATE_DUMP, 0, 0);
         fps_dumpIdx = 0;
         return;

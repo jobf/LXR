@@ -37,9 +37,16 @@ let stepEditorSelectedStep  = null;
 // Euclidean params per track: [trackNr][paramType] (0=length, 1=steps, 2=rotation, 3=substepRotation)
 const euklidParams = Array.from({length: 7}, () => new Uint8Array(4));
 
+// Per-track params: [trackNr][paramType] (0=scale, 1=rotation, 2=transposeAmount)
+const trackParams = Array.from({length: 7}, () => new Uint8Array(3));
+
 // Euclidean UI refs (set in buildEuklidSection)
 let euklidTrackSel = null;
 const euklidSliders = []; // [paramType] = {input, display}
+
+// Track params UI refs (set in buildTrackParamsSection)
+let trackParamTrackSel = null;
+const trackParamSliders = []; // [paramType] = {input, display}
 
 // sub-step editor state (8 sub-steps for the currently selected main step)
 const subStepActive  = new Uint8Array(8); // active flags for current main step's sub-steps
@@ -178,6 +185,15 @@ midi.onEuklidState = (trackNr, paramType, value) => {
     euklidParams[trackNr][paramType] = value;
     if (euklidTrackSel && parseInt(euklidTrackSel.value, 10) === trackNr) {
         const s = euklidSliders[paramType];
+        if (s) { s.input.value = value; s.display.textContent = value; }
+    }
+};
+
+midi.onTrackParamState = (trackNr, paramType, value) => {
+    if (paramType > 2) return;
+    trackParams[trackNr][paramType] = value;
+    if (trackParamTrackSel && parseInt(trackParamTrackSel.value, 10) === trackNr) {
+        const s = trackParamSliders[paramType];
         if (s) { s.input.value = value; s.display.textContent = value; }
     }
 };
@@ -545,7 +561,6 @@ function buildGlobalSection() {
     patGrid.className = 'param-grid';
     patGrid.appendChild(buildSeqSlider('Shuffle',          0x25));
     patGrid.appendChild(buildSeqSlider('Quantise',         0x22));
-    patGrid.appendChild(buildSeqSlider('Transpose Amount', 0x43));
     patGrid.appendChild(buildSeqToggle('Transpose On/Off', 0x44));
     patGrid.appendChild(buildSeqSlider('Loop',             0x45));
     patGrid.appendChild(buildSeqSlider('Pattern Beat',     0x1d));
@@ -1068,6 +1083,84 @@ function buildEuklidSection() {
     return details;
 }
 
+function buildTrackParamsSection() {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Track Params';
+    details.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'voice-body';
+
+    const selRow = document.createElement('div');
+    selRow.className = 'param-grid';
+
+    trackParamTrackSel = document.createElement('select');
+    trackParamTrackSel.className = 'track-sel';
+    SEQ_TRACKS.forEach((name, i) => trackParamTrackSel.appendChild(new Option(name, i)));
+
+    const trackWrap = document.createElement('div');
+    trackWrap.className = 'param';
+    const trackLbl = document.createElement('span');
+    trackLbl.className = 'param-label';
+    trackLbl.textContent = 'Track';
+    trackWrap.appendChild(trackLbl);
+    trackWrap.appendChild(trackParamTrackSel);
+    selRow.appendChild(trackWrap);
+    body.appendChild(selRow);
+
+    const dGrid = document.createElement('div');
+    dGrid.className = 'param-grid';
+
+    const TRACK_PARAM_DEFS = [
+        { label: 'Scale',           min: 0, max: 7,   type: 0 },
+        { label: 'Rotation',        min: 0, max: 15,  type: 1 },
+        { label: 'Transpose Amt',   min: 0, max: 127, type: 2 },
+    ];
+
+    for (const { label, min, max, type } of TRACK_PARAM_DEFS) {
+        const wrap = document.createElement('div');
+        wrap.className = 'param';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'param-label';
+        lbl.textContent = label;
+
+        const inp = document.createElement('input');
+        inp.type = 'range'; inp.min = min; inp.max = max; inp.value = type === 2 ? 63 : min;
+
+        const disp = document.createElement('span');
+        disp.className = 'param-value';
+        disp.textContent = type === 2 ? 63 : min;
+
+        inp.addEventListener('input', () => {
+            const v = parseInt(inp.value, 10);
+            const t = parseInt(trackParamTrackSel.value, 10);
+            disp.textContent = v;
+            trackParams[t][type] = v;
+            midi.setTrackParam(t, type, v);
+        });
+
+        wrap.appendChild(lbl);
+        wrap.appendChild(inp);
+        wrap.appendChild(disp);
+        dGrid.appendChild(wrap);
+        trackParamSliders[type] = { input: inp, display: disp };
+    }
+
+    trackParamTrackSel.addEventListener('change', () => {
+        const t = parseInt(trackParamTrackSel.value, 10);
+        for (let pt = 0; pt < 3; pt++) {
+            const s = trackParamSliders[pt];
+            if (s) { s.input.value = trackParams[t][pt]; s.display.textContent = trackParams[t][pt]; }
+        }
+    });
+
+    body.appendChild(dGrid);
+    details.appendChild(body);
+    return details;
+}
+
 function buildUI() {
     const container = document.getElementById('voices');
     container.innerHTML = '';
@@ -1079,6 +1172,7 @@ function buildUI() {
 
     container.appendChild(buildStepSection());
     container.appendChild(buildEuklidSection());
+    container.appendChild(buildTrackParamsSection());
     container.appendChild(buildGlobalSection());
 }
 

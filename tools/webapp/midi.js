@@ -19,9 +19,11 @@ const FPS_SUBSTEP_ON       = 0x19;
 const FPS_SUBSTEP_OFF      = 0x1A;
 const FPS_SUBSTEP_DUMP_REQ = 0x1B;
 const FPS_SUBSTEP_STATE    = 0x1C;
-const FPS_EUKLID_SET       = 0x1D;
-const FPS_EUKLID_STATE     = 0x1E;
-const FPS_STATE_DUMP       = 0x7F;
+const FPS_EUKLID_SET        = 0x1D;
+const FPS_EUKLID_STATE      = 0x1E;
+const FPS_TRACK_PARAM_SET   = 0x1F;
+const FPS_TRACK_PARAM_STATE = 0x20;
+const FPS_STATE_DUMP        = 0x7F;
 
 const SYSEX_START = 0xF0;
 const SYSEX_END   = 0xF7;
@@ -40,8 +42,9 @@ class FPSMidi {
         this.onStepState    = null;  // (voice, pat, stepNr, on) called on incoming FPS_STEP_STATE
         this.onStepParam    = null;  // (fieldId, value) called on incoming FPS_STEP_PARAM_STATE
         this.onSubStepState = null;  // (subStepInGroup, active) called on incoming FPS_SUBSTEP_STATE
-        this.onEuklidState  = null;  // (trackNr, paramType, value) called on incoming FPS_EUKLID_STATE
-        this.onDumpDone     = null;  // () called when FPS_STATE_DUMP done arrives
+        this.onEuklidState      = null;  // (trackNr, paramType, value) called on incoming FPS_EUKLID_STATE
+        this.onTrackParamState  = null;  // (trackNr, paramType, value) called on incoming FPS_TRACK_PARAM_STATE
+        this.onDumpDone         = null;  // () called when FPS_STATE_DUMP done arrives
         this.onConnectionChange = null;
     }
 
@@ -171,6 +174,11 @@ class FPSMidi {
         this._send(FPS_EUKLID_SET, ((paramType & 0x03) << 3) | (trackNr & 0x07), value & 0x7F);
     }
 
+    // Set a per-track param. paramType: 0=scale(0-7), 1=rotation(0-15), 2=transposeAmount(0-127), 3=transposeOnOff(0-1).
+    setTrackParam(trackNr, paramType, value) {
+        this._send(FPS_TRACK_PARAM_SET, ((paramType & 0x03) << 3) | (trackNr & 0x07), value & 0x7F);
+    }
+
     // Set a param on the currently selected step. fieldIds 0-10 per FPS_STEP_PARAM_STATE.
     setStepParam(fieldId, value) {
         this._send(FPS_STEP_PARAM_SET, fieldId & 0x7F, value & 0x7F);
@@ -238,6 +246,10 @@ class FPSMidi {
             const trackNr   = d1 & 0x07;
             const paramType = (d1 >> 3) & 0x03;
             this.onEuklidState?.(trackNr, paramType, d2);
+        } else if (cmd === FPS_TRACK_PARAM_STATE) {
+            const trackNr   = d1 & 0x07;
+            const paramType = (d1 >> 3) & 0x03;
+            this.onTrackParamState?.(trackNr, paramType, d2);
         } else if (cmd === FPS_STATE_DUMP && d1 === 0 && d2 === 0) {
             this.onDumpDone?.();
         }
