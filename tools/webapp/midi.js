@@ -119,7 +119,7 @@ class FPSMidi {
         if (paramNr < 1 || paramNr > 254) return;
         value = Math.max(0, Math.min(127, value));
         if (paramNr <= 127) {
-            this._send(FPS_CC, paramNr - 1, value);
+            this._send(FPS_CC, paramNr, value);
         } else {
             this._send(FPS_CC2, paramNr - 128, value);
         }
@@ -254,7 +254,7 @@ class FPSMidi {
     _send(cmd, d1, d2) {
         if (!this.output) return;
         const msg = [SYSEX_START, FPS_MFR_ID, cmd, d1, d2, SYSEX_END];
-        // console.log('MIDI out:', msg.map(b => b.toString(16).padStart(2,'0')).join(' '));
+        console.log('MIDI out:', msg.map(b => b.toString(16).padStart(2,'0')).join(' '));
         this.output.send(msg);
     }
 
