@@ -61,7 +61,20 @@
 #define FPS_TRACK_PARAM_STATE 0x20 /* per-track param (outbound): d1=(paramType<<3)|trackNr, d2=value */
 /* paramType: 0=scale(0-7), 1=rotation(0-15), 2=transpose_amount(0-127) */
 #define FPS_SOM_FREQ      0x21  /* SOM freq per track: d1=trackNr(0-6), d2=freq(0-127)  */
+#define FPS_GLOB_CC       0x22  /* global AVR device settings: d1=FRONT_GLOB_* sub-cmd, d2=value */
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done     */
+
+/* FRONT_GLOB_CC sub-commands (also used as GLOB_CC sub-commands on the AVR) */
+#define FRONT_GLOB_CC            0xc1
+#define FRONT_GLOB_FETCH         0x01  /* parameter fetch mode on/off */
+#define FRONT_GLOB_FOLLOW        0x02  /* follow pattern changes on/off */
+#define FRONT_GLOB_SCREENSAVER   0x03  /* screensaver on/off */
+#define FRONT_GLOB_SHIFT_MODE    0x04  /* shift button toggle mode on/off */
+#define FRONT_GLOB_LOAD_PERF     0x05  /* load perf on bank change on/off */
+#define FRONT_GLOB_STATE_REQ     0x06  /* request all 5 glob values from AVR */
+
+/* Cache of GLOB values received from AVR (indexed by sub-command - 1) */
+extern uint8_t fps_globCache[5];
 
 extern uint8_t fps_mode;
 

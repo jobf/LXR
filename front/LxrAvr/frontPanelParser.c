@@ -620,6 +620,45 @@ void frontPanel_parseData(uint8_t data)
                
                };						
             }
+            else if(frontParser_midiMsg.status == GLOB_CC)
+            {
+               uint8_t val = frontParser_midiMsg.data2;
+               switch(frontParser_midiMsg.data1)
+               {
+                  case GLOB_FETCH:
+                     parameter_values[PAR_FETCH] = val;
+                     menu_parseGlobalParam(PAR_FETCH, val);
+                     menu_repaint();
+                     break;
+                  case GLOB_FOLLOW:
+                     parameter_values[PAR_FOLLOW] = val;
+                     menu_parseGlobalParam(PAR_FOLLOW, val);
+                     menu_repaint();
+                     break;
+                  case GLOB_SCREENSAVER:
+                     parameter_values[PAR_SCREENSAVER_ON_OFF] = val;
+                     menu_parseGlobalParam(PAR_SCREENSAVER_ON_OFF, val);
+                     menu_repaint();
+                     break;
+                  case GLOB_SHIFT_MODE:
+                     parameter_values[PAR_BUT_SHIFT_MODE] = val;
+                     menu_parseGlobalParam(PAR_BUT_SHIFT_MODE, val);
+                     menu_repaint();
+                     break;
+                  case GLOB_LOAD_PERF:
+                     parameter_values[PAR_LOAD_PERF_ON_BANK] = val;
+                     menu_parseGlobalParam(PAR_LOAD_PERF_ON_BANK, val);
+                     menu_repaint();
+                     break;
+                  case GLOB_STATE_REQ:
+                     frontPanel_sendData(GLOB_CC, GLOB_FETCH,       parameter_values[PAR_FETCH]);
+                     frontPanel_sendData(GLOB_CC, GLOB_FOLLOW,      parameter_values[PAR_FOLLOW]);
+                     frontPanel_sendData(GLOB_CC, GLOB_SCREENSAVER, parameter_values[PAR_SCREENSAVER_ON_OFF]);
+                     frontPanel_sendData(GLOB_CC, GLOB_SHIFT_MODE,  parameter_values[PAR_BUT_SHIFT_MODE]);
+                     frontPanel_sendData(GLOB_CC, GLOB_LOAD_PERF,   parameter_values[PAR_LOAD_PERF_ON_BANK]);
+                     break;
+               }
+            }
             else if(frontParser_midiMsg.status == SAMPLE_CC)
             {
                switch(frontParser_midiMsg.data1)

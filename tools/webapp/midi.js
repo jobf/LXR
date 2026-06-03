@@ -24,7 +24,14 @@ const FPS_EUKLID_STATE      = 0x1E;
 const FPS_TRACK_PARAM_SET   = 0x1F;
 const FPS_TRACK_PARAM_STATE = 0x20;
 const FPS_SOM_FREQ          = 0x21;
+const FPS_GLOB_CC           = 0x22;
 const FPS_STATE_DUMP        = 0x7F;
+
+const FRONT_GLOB_FETCH        = 0x01;
+const FRONT_GLOB_FOLLOW       = 0x02;
+const FRONT_GLOB_SCREENSAVER  = 0x03;
+const FRONT_GLOB_SHIFT_MODE   = 0x04;
+const FRONT_GLOB_LOAD_PERF    = 0x05;
 
 const SYSEX_START = 0xF0;
 const SYSEX_END   = 0xF7;
@@ -45,6 +52,8 @@ class FPSMidi {
         this.onSubStepState = null;  // (subStepInGroup, active) called on incoming FPS_SUBSTEP_STATE
         this.onEuklidState      = null;  // (trackNr, paramType, value) called on incoming FPS_EUKLID_STATE
         this.onTrackParamState  = null;  // (trackNr, paramType, value) called on incoming FPS_TRACK_PARAM_STATE
+        this.onSomFreq          = null;  // (trackNr, freq) called on incoming FPS_SOM_FREQ
+        this.onGlobCC           = null;  // (subCmd, value) called on incoming FPS_GLOB_CC
         this.onDumpDone         = null;  // () called when FPS_STATE_DUMP done arrives
         this.onConnectionChange = null;
     }
@@ -128,6 +137,10 @@ class FPSMidi {
 
     seqCC(subCmd, data) {
         this._send(FPS_SEQ_CC, subCmd & 0x7F, data & 0x7F);
+    }
+
+    globCC(subCmd, data) {
+        this._send(FPS_GLOB_CC, subCmd & 0x7F, data & 0x7F);
     }
 
     muteTrack(trackNr, muted) {
@@ -256,6 +269,10 @@ class FPSMidi {
             const trackNr   = d1 & 0x07;
             const paramType = (d1 >> 3) & 0x03;
             this.onTrackParamState?.(trackNr, paramType, d2);
+        } else if (cmd === FPS_SOM_FREQ) {
+            this.onSomFreq?.(d1, d2);
+        } else if (cmd === FPS_GLOB_CC) {
+            this.onGlobCC?.(d1, d2);
         } else if (cmd === FPS_STATE_DUMP && d1 === 0 && d2 === 0) {
             this.onDumpDone?.();
         }

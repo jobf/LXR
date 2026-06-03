@@ -18,6 +18,15 @@ const seqSliders  = {};
 const seqToggles  = {};
 const seqSelects  = {};
 
+// GLOB_CC toggle buttons keyed by sub-command byte
+const globToggles = {};
+
+// SOM freq state
+const somFreqValues = new Array(7).fill(0);
+let somFreqSel  = null;
+let somFreqInp  = null;
+let somFreqDisp = null;
+
 // per-track table elements (index 0-6)
 const trackMuteBtns   = [];
 const trackLenInputs  = [];
@@ -221,6 +230,22 @@ midi.onStepState = (voice, pat, stepNr, on) => {
             btn.textContent = stepNr + 1;
         }
     }
+};
+
+midi.onSomFreq = (trackNr, freq) => {
+    somFreqValues[trackNr] = freq;
+    if (somFreqSel && parseInt(somFreqSel.value, 10) === trackNr) {
+        if (somFreqInp)  { somFreqInp.value = freq; }
+        if (somFreqDisp) { somFreqDisp.textContent = freq; }
+    }
+};
+
+midi.onGlobCC = (subCmd, value) => {
+    const btn = globToggles[subCmd];
+    if (!btn) return;
+    btn._on = !!value;
+    btn.textContent = btn._on ? 'On' : 'Off';
+    btn.classList.toggle('active', btn._on);
 };
 
 midi.onDumpDone = () => {
@@ -530,6 +555,32 @@ function buildSeqToggle(label, subCmd) {
     return wrap;
 }
 
+function buildGlobToggle(label, subCmd) {
+    const wrap = document.createElement('div');
+    wrap.className = 'param';
+
+    const lbl = document.createElement('span');
+    lbl.className = 'param-label';
+    lbl.textContent = label;
+
+    const btn = document.createElement('button');
+    btn.className = 'toggle-btn';
+    btn.textContent = 'Off';
+    btn._on = false;
+
+    btn.addEventListener('click', () => {
+        btn._on = !btn._on;
+        btn.textContent = btn._on ? 'On' : 'Off';
+        btn.classList.toggle('active', btn._on);
+        midi.globCC(subCmd, btn._on ? 1 : 0);
+    });
+
+    wrap.appendChild(lbl);
+    wrap.appendChild(btn);
+    globToggles[subCmd] = btn;
+    return wrap;
+}
+
 function buildToggle(label, onChange) {
     const wrap = document.createElement('div');
     wrap.className = 'param';
@@ -737,14 +788,11 @@ function buildGlobalSection() {
     globalGrid.appendChild(buildSeqSelect('Trigger In PPQ',  PPQ_OPTIONS, v => midi.seqCC(0x36, v), 0x36));
     globalGrid.appendChild(buildSeqSelect('Trigger Out1 PPQ',PPQ_OPTIONS, v => midi.seqCC(0x37, v), 0x37));
     globalGrid.appendChild(buildSeqSelect('Trigger Out2 PPQ',PPQ_OPTIONS, v => midi.seqCC(0x38, v), 0x38));
-    // AVR-only settings (no STM32 handler yet — silently ignored by firmware)
-    /*
-    globalGrid.appendChild(buildToggle('Fetch',              on => midi.seqCC(0x60, on ? 1 : 0)));
-    globalGrid.appendChild(buildToggle('Follow',             on => midi.seqCC(0x61, on ? 1 : 0)));
-    globalGrid.appendChild(buildToggle('Screensaver',        on => midi.seqCC(0x62, on ? 1 : 0)));
-    globalGrid.appendChild(buildToggle('Shift Mode',         on => midi.seqCC(0x63, on ? 1 : 0)));
-    globalGrid.appendChild(buildToggle('Load Perf on Bank',  on => midi.seqCC(0x64, on ? 1 : 0)));
-    */
+    globalGrid.appendChild(buildGlobToggle('Fetch',             FRONT_GLOB_FETCH));
+    globalGrid.appendChild(buildGlobToggle('Follow',            FRONT_GLOB_FOLLOW));
+    globalGrid.appendChild(buildGlobToggle('Screensaver',       FRONT_GLOB_SCREENSAVER));
+    globalGrid.appendChild(buildGlobToggle('Shift Mode',        FRONT_GLOB_SHIFT_MODE));
+    globalGrid.appendChild(buildGlobToggle('Load Perf on Bank', FRONT_GLOB_LOAD_PERF));
    
     globalGroup.appendChild(globalGrid);
     body.appendChild(globalGroup);
@@ -1234,9 +1282,10 @@ function buildSomSection() {
     const freqGrid = document.createElement('div');
     freqGrid.className = 'param-grid';
 
-    const trackSel = document.createElement('select');
-    trackSel.className = 'track-sel';
-    SEQ_TRACKS.forEach((name, i) => trackSel.appendChild(new Option(name, i)));
+    somFreqSel = document.createElement('select');
+    somFreqSel.className = 'track-sel';
+    SEQ_TRACKS.forEach((name, i) => somFreqSel.appendChild(new Option(name, i)));
+    const trackSel = somFreqSel;
 
     const trackWrap = document.createElement('div');
     trackWrap.className = 'param';
@@ -1247,15 +1296,25 @@ function buildSomSection() {
     trackWrap.appendChild(trackSel);
     freqGrid.appendChild(trackWrap);
 
-    const freqInp = document.createElement('input');
-    freqInp.type = 'range'; freqInp.min = 0; freqInp.max = 127; freqInp.value = 0;
-    const freqDisp = document.createElement('span');
+    somFreqInp = document.createElement('input');
+    somFreqInp.type = 'range'; somFreqInp.min = 0; somFreqInp.max = 127; somFreqInp.value = 0;
+    const freqInp = somFreqInp;
+    somFreqDisp = document.createElement('span');
+    const freqDisp = somFreqDisp;
     freqDisp.className = 'param-value';
     freqDisp.textContent = '0';
+
+    trackSel.addEventListener('change', () => {
+        const t = parseInt(trackSel.value, 10);
+        const v = somFreqValues[t];
+        freqInp.value = v;
+        freqDisp.textContent = v;
+    });
 
     freqInp.addEventListener('input', () => {
         const v = parseInt(freqInp.value, 10);
         freqDisp.textContent = v;
+        somFreqValues[parseInt(trackSel.value, 10)] = v;
         midi.setSomFreq(parseInt(trackSel.value, 10), v);
     });
 

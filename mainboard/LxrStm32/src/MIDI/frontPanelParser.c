@@ -783,7 +783,13 @@ static void frontParser_handleMidiMessage()
       case FRONT_SEQ_CC: // frontParser_midiMsg.status
          frontParser_handleSeqCC();
          break;
-   
+
+      case FRONT_GLOB_CC:
+         /* Cache GLOB value from AVR response (sub-cmd 1-5 → index 0-4) */
+         if (frontParser_midiMsg.data1 >= 1 && frontParser_midiMsg.data1 <= 5)
+             fps_globCache[frontParser_midiMsg.data1 - 1] = frontParser_midiMsg.data2;
+         break;
+
       case SAMPLE_CC:
          switch(frontParser_midiMsg.data1)
          {

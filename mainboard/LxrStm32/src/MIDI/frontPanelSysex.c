@@ -25,8 +25,12 @@ uint8_t fps_mode = 0;
 /* Dump state: 0=idle, 1-127=CC range, 128-254=CC2 range,
  * 255-260=LFO targets, 261-293=global state, 294-321=euclidean,
  * 322-342=track scale/rotation/transpose, 343=transpose on/off,
- * 344-351=roll+loop+pattern, 352=send done */
+ * 344-351=roll+loop+pattern, 352-354=SOM X/Y/Flux, 355-361=SOM freq[0-6],
+ * 362-366=GLOB settings, 367=send done */
 static uint16_t fps_dumpIdx = 0;
+
+/* GLOB values cached from AVR response (indexed by sub-cmd - 1: 0=fetch..4=load_perf) */
+uint8_t fps_globCache[5] = {0};
 
 /* Step dump state: voice/pat to dump, next step to send (0-15), 0xFF=idle */
 static uint8_t fps_stepDumpVoice = 0;
@@ -175,6 +179,11 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
         case FPS_SOM_FREQ:
             som_setFreq(d2, d1 & 0x07);
             return;
+        case FPS_GLOB_CC:
+            uart_sendFrontpanelByte(FRONT_GLOB_CC);
+            uart_sendFrontpanelByte(d1);
+            uart_sendFrontpanelByte(d2);
+            return;
         case FPS_STEP_PARAM_SET: {
             Step *s = &seq_patternSet.seq_subStepPattern[fps_activeStepPat][fps_activeStepVoice][fps_activeStep];
             switch (d1) {
@@ -209,6 +218,10 @@ void fps_sendStateDump(void)
             seq_newVoiceAvailable &= ~(1 << v);
         }
     }
+    /* Request GLOB state from AVR so it arrives before we reach index 362 */
+    uart_sendFrontpanelByte(FRONT_GLOB_CC);
+    uart_sendFrontpanelByte(FRONT_GLOB_STATE_REQ);
+    uart_sendFrontpanelByte(0);
     fps_dumpIdx = 1;
 }
 
@@ -381,8 +394,23 @@ state_dump:
     } else if (fps_dumpIdx == 351) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SET_PAT_NEXT,
                       seq_patternSet.seq_patternSettings[frontParser_shownPattern].nextPattern);
+    } else if (fps_dumpIdx == 352) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_POSX,
+                      (uint8_t)((somGenerator.x + 1.f) * 63.f));
+    } else if (fps_dumpIdx == 353) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_POSY,
+                      (uint8_t)((somGenerator.y + 1.f) * 63.f));
+    } else if (fps_dumpIdx == 354) {
+        fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_FLUX,
+                      (uint8_t)(somGenerator.flux * 127.f));
+    } else if (fps_dumpIdx <= 361) {
+        uint8_t t = (uint8_t)(fps_dumpIdx - 355);
+        fps_sendSysEx(FPS_SOM_FREQ, t, somGenerator.frequency[t] / 2);
+    } else if (fps_dumpIdx <= 366) {
+        uint8_t i = (uint8_t)(fps_dumpIdx - 362);
+        fps_sendSysEx(FPS_GLOB_CC, (uint8_t)(i + 1), fps_globCache[i]);
     } else {
-        /* fps_dumpIdx == 352: all state sent, signal done */
+        /* fps_dumpIdx == 367: all state sent, signal done */
         fps_sendSysEx(FPS_STATE_DUMP, 0, 0);
         fps_dumpIdx = 0;
         return;

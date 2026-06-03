@@ -70,6 +70,14 @@ byte3, data2 byte: xbbbbbbb : b=macro mod target value lower 7 bits or top level
 #define MAIN_STEP_CC		0xbe	//toggle main step
 #define ARM_AUTOMATION_STEP	0xbf	// status - stepNr - track | OnOff
 
+#define GLOB_CC              0xc1
+#define GLOB_FETCH           0x01
+#define GLOB_FOLLOW          0x02
+#define GLOB_SCREENSAVER     0x03
+#define GLOB_SHIFT_MODE      0x04
+#define GLOB_LOAD_PERF       0x05
+#define GLOB_STATE_REQ       0x06
+
 #define SAMPLE_CC			0xc0
 #define SAMPLE_START_UPLOAD 0x01
 #define SAMPLE_COUNT		0x02
