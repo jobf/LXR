@@ -5,10 +5,14 @@ const FPS_CC        = 0x01;
 const FPS_CC2       = 0x02;
 const FPS_SEQ_CC    = 0x03;
 const FPS_SET_BPM   = 0x04;
-const FPS_LFO_TARGET = 0x05;
-const FPS_TRACK_LEN  = 0x10;
-const FPS_MIDI_CHAN   = 0x11;
-const FPS_STATE_DUMP = 0x7F;
+const FPS_LFO_TARGET    = 0x05;
+const FPS_TRACK_LEN     = 0x10;
+const FPS_MIDI_CHAN      = 0x11;
+const FPS_STEP_ON        = 0x12;
+const FPS_STEP_OFF       = 0x13;
+const FPS_STEP_DUMP_REQ  = 0x14;
+const FPS_STEP_STATE     = 0x15;
+const FPS_STATE_DUMP     = 0x7F;
 
 const SYSEX_START = 0xF0;
 const SYSEX_END   = 0xF7;
@@ -24,6 +28,7 @@ class FPSMidi {
         this.onBpm = null;         // (bpm) called on incoming FPS_SET_BPM
         this.onTrackLen = null;    // (trackNr, length) called on incoming FPS_TRACK_LEN
         this.onMidiChan = null;    // (trackNr, channel) called on incoming FPS_MIDI_CHAN (channel 0=off)
+        this.onStepState = null;   // (voice, pat, stepNr, on) called on incoming FPS_STEP_STATE
         this.onDumpDone = null;    // () called when FPS_STATE_DUMP done arrives
         this.onConnectionChange = null;
     }
@@ -117,6 +122,19 @@ class FPSMidi {
         this._send(FPS_TRACK_LEN, trackNr & 0x7F, length & 0x7F);
     }
 
+    // voice: 0-6, pat: 0-7, stepNr: 0-15
+    stepOn(voice, pat, stepNr) {
+        this._send(FPS_STEP_ON, ((voice & 0x07) << 3) | (pat & 0x07), stepNr & 0x0F);
+    }
+
+    stepOff(voice, pat, stepNr) {
+        this._send(FPS_STEP_OFF, ((voice & 0x07) << 3) | (pat & 0x07), stepNr & 0x0F);
+    }
+
+    requestStepDump(voice, pat) {
+        this._send(FPS_STEP_DUMP_REQ, voice & 0x07, pat & 0x07);
+    }
+
     // channel: 0=off, 1-16. trackNr: 0-6 per-track, 7=global.
     setMidiChan(trackNr, channel) {
         this._send(FPS_MIDI_CHAN, trackNr & 0x7F, channel & 0x7F);
@@ -163,6 +181,12 @@ class FPSMidi {
             this.onTrackLen?.(d1, d2);
         } else if (cmd === FPS_MIDI_CHAN) {
             this.onMidiChan?.(d1, d2);
+        } else if (cmd === FPS_STEP_STATE) {
+            const voice  = (d1 >> 3) & 0x07;
+            const pat    = d1 & 0x07;
+            const stepNr = (d2 >> 1) & 0x0F;
+            const on     = d2 & 0x01;
+            this.onStepState?.(voice, pat, stepNr, on);
         } else if (cmd === FPS_STATE_DUMP && d1 === 0 && d2 === 0) {
             this.onDumpDone?.();
         }

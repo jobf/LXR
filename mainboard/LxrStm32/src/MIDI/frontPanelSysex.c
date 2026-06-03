@@ -24,6 +24,11 @@ uint8_t fps_mode = 0;
  * 255-260=LFO targets (one per LFO), 261-293=global state, 294=send done signal */
 static uint16_t fps_dumpIdx = 0;
 
+/* Step dump state: voice/pat to dump, next step to send (0-15), 0xFF=idle */
+static uint8_t fps_stepDumpVoice = 0;
+static uint8_t fps_stepDumpPat   = 0;
+static uint8_t fps_stepDumpStep  = 0xFF;
+
 static uint8_t fps_prescalerToIndex(uint8_t pre)
 {
     switch (pre) {
@@ -105,6 +110,15 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
             else
                 frontParser_dispatchMsg(FRONT_SEQ_CC, FRONT_SEQ_MIDI_CHAN, ((d1 & 0x07) << 4) | ((d2 - 1) & 0x0F));
             return;
+        case FPS_STEP_ON:
+        case FPS_STEP_OFF:
+            seq_setMainStep(d1 & 0x07, (d1 >> 3) & 0x07, d2, cmd == FPS_STEP_ON ? 1 : 0);
+            return;
+        case FPS_STEP_DUMP_REQ:
+            fps_stepDumpVoice = d1 & 0x07;
+            fps_stepDumpPat   = d2 & 0x07;
+            fps_stepDumpStep  = 0;
+            return;
         default:               return;
     }
 
@@ -134,11 +148,22 @@ void fps_sendStateDump(void)
 //------------------------------------------------------
 void fps_tick(void)
 {
-    if (fps_dumpIdx == 0) return;
+    if (fps_dumpIdx == 0 && fps_stepDumpStep > 15) return;
 
     static uint32_t fps_lastDumpTick = 0;
     if (systick_ticks - fps_lastDumpTick < FPS_DUMP_TICKS) return;
     fps_lastDumpTick = systick_ticks;
+
+    /* State dump takes priority; step dump runs after it finishes */
+    if (fps_dumpIdx == 0) {
+        uint8_t on = (seq_patternSet.seq_mainSteps[fps_stepDumpPat][fps_stepDumpVoice] >> fps_stepDumpStep) & 1;
+        fps_sendSysEx(FPS_STEP_STATE,
+                      (fps_stepDumpVoice << 3) | fps_stepDumpPat,
+                      (uint8_t)((fps_stepDumpStep << 1) | on));
+        if (++fps_stepDumpStep > 15)
+            fps_stepDumpStep = 0xFF;
+        return;
+    }
 
     if (fps_dumpIdx <= 127) {
         fps_sendSysEx(FPS_CC,

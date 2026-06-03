@@ -24,6 +24,15 @@ const trackLenInputs  = [];
 const trackChanSels   = [];
 const trackNoteInputs = [];
 
+// step editor state: stepGrid[voice][pat][step] = 0|1
+const stepGrid = Array.from({length: 7}, () =>
+    Array.from({length: 8}, () => new Uint8Array(16)));
+
+// step button elements: stepBtns[step] (for currently displayed voice+pat)
+const stepBtns = [];
+let stepEditorVoice = 0;
+let stepEditorPat   = 0;
+
 // pending slider sends (throttle to ~20ms per param)
 const pending = {};
 
@@ -128,8 +137,20 @@ midi.onMidiChan = (trackNr, channel) => {
     }
 };
 
+midi.onStepState = (voice, pat, stepNr, on) => {
+    stepGrid[voice][pat][stepNr] = on;
+    if (voice === stepEditorVoice && pat === stepEditorPat) {
+        const btn = stepBtns[stepNr];
+        if (btn) {
+            btn.classList.toggle('active', !!on);
+            btn.textContent = stepNr + 1;
+        }
+    }
+};
+
 midi.onDumpDone = () => {
     setStatus('Dump complete');
+    midi.requestStepDump(stepEditorVoice, stepEditorPat);
 };
 
 midi.onConnectionChange = () => populatePorts();
@@ -633,6 +654,92 @@ function buildGlobalSection() {
     return details;
 }
 
+function refreshStepGrid() {
+    const grid = stepGrid[stepEditorVoice][stepEditorPat];
+    for (let s = 0; s < 16; s++) {
+        const btn = stepBtns[s];
+        if (btn) btn.classList.toggle('active', !!grid[s]);
+    }
+}
+
+function buildStepSection() {
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = 'Step Editor';
+    details.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'voice-body';
+
+    // Voice + pattern selectors
+    const selRow = document.createElement('div');
+    selRow.className = 'param-grid';
+
+    const voiceSel = document.createElement('select');
+    voiceSel.className = 'track-sel';
+    SEQ_TRACKS.forEach((name, i) => voiceSel.appendChild(new Option(name, i)));
+
+    const patSel = document.createElement('select');
+    patSel.className = 'track-sel';
+    for (let p = 0; p < 8; p++) patSel.appendChild(new Option(`Pattern ${p + 1}`, p));
+
+    const requestDump = () => {
+        stepEditorVoice = parseInt(voiceSel.value, 10);
+        stepEditorPat   = parseInt(patSel.value,   10);
+        refreshStepGrid();
+        midi.requestStepDump(stepEditorVoice, stepEditorPat);
+    };
+
+    voiceSel.addEventListener('change', requestDump);
+    patSel.addEventListener('change', requestDump);
+
+    const voiceWrap = document.createElement('div');
+    voiceWrap.className = 'param';
+    const voiceLbl = document.createElement('span');
+    voiceLbl.className = 'param-label';
+    voiceLbl.textContent = 'Voice';
+    voiceWrap.appendChild(voiceLbl);
+    voiceWrap.appendChild(voiceSel);
+
+    const patWrap = document.createElement('div');
+    patWrap.className = 'param';
+    const patLbl = document.createElement('span');
+    patLbl.className = 'param-label';
+    patLbl.textContent = 'Pattern';
+    patWrap.appendChild(patLbl);
+    patWrap.appendChild(patSel);
+
+    selRow.appendChild(voiceWrap);
+    selRow.appendChild(patWrap);
+    body.appendChild(selRow);
+
+    // 16-step grid
+    const grid = document.createElement('div');
+    grid.className = 'step-grid';
+
+    for (let s = 0; s < 16; s++) {
+        const btn = document.createElement('button');
+        btn.className = 'step-btn';
+        btn.textContent = s + 1;
+        btn.dataset.step = s;
+        btn.addEventListener('click', () => {
+            const v  = stepEditorVoice;
+            const p  = stepEditorPat;
+            const on = !btn.classList.contains('active');
+            btn.classList.toggle('active', on);
+            stepGrid[v][p][s] = on ? 1 : 0;
+            if (on) midi.stepOn(v, p, s);
+            else    midi.stepOff(v, p, s);
+        });
+        stepBtns[s] = btn;
+        grid.appendChild(btn);
+    }
+
+    body.appendChild(grid);
+    details.appendChild(body);
+    return details;
+}
+
 function buildUI() {
     const container = document.getElementById('voices');
     container.innerHTML = '';
@@ -642,6 +749,7 @@ function buildUI() {
         if (el) container.appendChild(el);
     }
 
+    container.appendChild(buildStepSection());
     container.appendChild(buildGlobalSection());
 }
 

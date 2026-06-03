@@ -299,3 +299,28 @@ summary:hover { background: var(--card); }
     font-size: 11px;
     padding: 2px 4px;
 }
+
+.step-grid {
+    display: grid;
+    grid-template-columns: repeat(16, 1fr);
+    gap: 4px;
+    margin-top: 8px;
+}
+
+.step-btn {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: var(--radius);
+    padding: 6px 0;
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    text-align: center;
+}
+
+.step-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
