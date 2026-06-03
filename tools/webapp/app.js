@@ -30,8 +30,21 @@ const stepGrid = Array.from({length: 7}, () =>
 
 // step button elements: stepBtns[step] (for currently displayed voice+pat)
 const stepBtns = [];
-let stepEditorVoice = 0;
-let stepEditorPat   = 0;
+let stepEditorVoice         = 0;
+let stepEditorPat           = 0;
+let stepEditorSelectedStep  = null;
+
+// fieldIds 0-10: note, vol_val, vol_active, prob_val, prob_skip, p1nr_lo, p1nr_hi, p1val, p2nr_lo, p2nr_hi, p2val
+const selectedStepParams = new Uint8Array(11);
+
+// Detail panel DOM refs (set once in buildStepSection)
+let detailPanel      = null;
+let detailStepLabel  = null;
+let detailNoteInput  = null;
+let detailVolSlider  = null, detailVolActive   = null;
+let detailProbSlider = null, detailProbSkip    = null;
+let detailP1DestSel  = null, detailP1ValSlider = null;
+let detailP2DestSel  = null, detailP2ValSlider = null;
 
 // pending slider sends (throttle to ~20ms per param)
 const pending = {};
@@ -135,6 +148,12 @@ midi.onMidiChan = (trackNr, channel) => {
     } else if (trackChanSels[trackNr]) {
         trackChanSels[trackNr].value = channel || 'off';
     }
+};
+
+midi.onStepParam = (fieldId, value) => {
+    if (fieldId > 10) return;
+    selectedStepParams[fieldId] = value;
+    updateDetailPanel();
 };
 
 midi.onStepState = (voice, pat, stepNr, on) => {
@@ -654,6 +673,62 @@ function buildGlobalSection() {
     return details;
 }
 
+// Build param options for the currently edited voice (for step automation dest dropdowns).
+function voiceParamOptions() {
+    const voiceId = stepEditorVoice + 1;
+    const opts = [{ value: 0, label: 'Off' }];
+    for (const [nStr, p] of Object.entries(PARAMS)) {
+        if (p.voice !== voiceId) continue;
+        opts.push({ value: parseInt(nStr, 10), label: p.label });
+    }
+    return opts;
+}
+
+function repopulateDetailDestSelects() {
+    if (!detailP1DestSel || !detailP2DestSel) return;
+    const opts = voiceParamOptions();
+    for (const sel of [detailP1DestSel, detailP2DestSel]) {
+        const prev = parseInt(sel.value, 10);
+        sel.innerHTML = '';
+        for (const { value, label } of opts) sel.appendChild(new Option(label, value));
+        sel.value = opts.some(o => o.value === prev) ? prev : 0;
+    }
+}
+
+function updateDetailPanel() {
+    if (stepEditorSelectedStep === null || !detailPanel) return;
+    detailNoteInput.value    = selectedStepParams[0];
+    detailVolSlider.value    = selectedStepParams[1];
+    detailVolActive.checked  = !!selectedStepParams[2];
+    detailProbSlider.value   = selectedStepParams[3];
+    detailProbSkip.checked   = !!selectedStepParams[4];
+    const p1nr = (selectedStepParams[6] << 7) | selectedStepParams[5];
+    detailP1DestSel.value    = p1nr;
+    detailP1ValSlider.value  = selectedStepParams[7];
+    const p2nr = (selectedStepParams[9] << 7) | selectedStepParams[8];
+    detailP2DestSel.value    = p2nr;
+    detailP2ValSlider.value  = selectedStepParams[10];
+}
+
+function selectStep(stepNr) {
+    if (stepEditorSelectedStep !== null && stepBtns[stepEditorSelectedStep])
+        stepBtns[stepEditorSelectedStep].classList.remove('selected');
+
+    stepEditorSelectedStep = stepNr;
+
+    if (stepNr === null) {
+        if (detailPanel) detailPanel.style.display = 'none';
+        return;
+    }
+
+    if (stepBtns[stepNr]) stepBtns[stepNr].classList.add('selected');
+    detailStepLabel.textContent = `Step ${stepNr + 1}`;
+    detailPanel.style.display = '';
+    selectedStepParams.fill(0);
+    updateDetailPanel();
+    midi.selectStep(stepEditorVoice, stepEditorPat, stepNr);
+}
+
 function refreshStepGrid() {
     const grid = stepGrid[stepEditorVoice][stepEditorPat];
     for (let s = 0; s < 16; s++) {
@@ -686,6 +761,8 @@ function buildStepSection() {
     const requestDump = () => {
         stepEditorVoice = parseInt(voiceSel.value, 10);
         stepEditorPat   = parseInt(patSel.value,   10);
+        selectStep(null);
+        repopulateDetailDestSelects();
         refreshStepGrid();
         midi.requestStepDump(stepEditorVoice, stepEditorPat);
     };
@@ -730,12 +807,91 @@ function buildStepSection() {
             stepGrid[v][p][s] = on ? 1 : 0;
             if (on) midi.stepOn(v, p, s);
             else    midi.stepOff(v, p, s);
+            selectStep(s);
         });
         stepBtns[s] = btn;
         grid.appendChild(btn);
     }
 
     body.appendChild(grid);
+
+    // Detail panel — shown when a step is selected
+    detailPanel = document.createElement('div');
+    detailPanel.className = 'step-detail';
+    detailPanel.style.display = 'none';
+
+    detailStepLabel = document.createElement('div');
+    detailStepLabel.className = 'step-detail-label';
+    detailPanel.appendChild(detailStepLabel);
+
+    const dGrid = document.createElement('div');
+    dGrid.className = 'param-grid';
+
+    function makeRow(label, ...controls) {
+        const wrap = document.createElement('div');
+        wrap.className = 'param';
+        const lbl = document.createElement('span');
+        lbl.className = 'param-label';
+        lbl.textContent = label;
+        wrap.appendChild(lbl);
+        controls.forEach(c => wrap.appendChild(c));
+        return wrap;
+    }
+
+    function makeSlider(min, max, onChange) {
+        const inp = document.createElement('input');
+        inp.type = 'range'; inp.min = min; inp.max = max; inp.value = min;
+        inp.addEventListener('input', () => onChange(parseInt(inp.value, 10)));
+        return inp;
+    }
+
+    function makeCheckbox(onChange) {
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.addEventListener('change', () => onChange(cb.checked ? 1 : 0));
+        return cb;
+    }
+
+    function makeDestSelect(onChange) {
+        const sel = document.createElement('select');
+        sel.className = 'track-sel';
+        for (const { value, label } of voiceParamOptions()) sel.appendChild(new Option(label, value));
+        sel.addEventListener('change', () => onChange(parseInt(sel.value, 10)));
+        return sel;
+    }
+
+    detailNoteInput = document.createElement('input');
+    detailNoteInput.type = 'number'; detailNoteInput.min = 0; detailNoteInput.max = 127;
+    detailNoteInput.value = 0; detailNoteInput.className = 'track-num';
+    detailNoteInput.addEventListener('change', () =>
+        midi.setStepParam(0, parseInt(detailNoteInput.value, 10)));
+    dGrid.appendChild(makeRow('Note', detailNoteInput));
+
+    detailVolSlider = makeSlider(0, 127, v => midi.setStepParam(1, v));
+    detailVolActive = makeCheckbox(v => midi.setStepParam(2, v));
+    dGrid.appendChild(makeRow('Volume', detailVolSlider, detailVolActive));
+
+    detailProbSlider = makeSlider(0, 127, v => midi.setStepParam(3, v));
+    detailProbSkip   = makeCheckbox(v => midi.setStepParam(4, v));
+    dGrid.appendChild(makeRow('Probability', detailProbSlider, detailProbSkip));
+
+    detailP1DestSel    = makeDestSelect(v => {
+        midi.setStepParam(5, v & 0x7F);
+        midi.setStepParam(6, (v >> 7) & 0x01);
+    });
+    detailP1ValSlider  = makeSlider(0, 127, v => midi.setStepParam(7, v));
+    dGrid.appendChild(makeRow('Param 1', detailP1DestSel, detailP1ValSlider));
+
+    detailP2DestSel    = makeDestSelect(v => {
+        midi.setStepParam(8, v & 0x7F);
+        midi.setStepParam(9, (v >> 7) & 0x01);
+    });
+    detailP2ValSlider  = makeSlider(0, 127, v => midi.setStepParam(10, v));
+    dGrid.appendChild(makeRow('Param 2', detailP2DestSel, detailP2ValSlider));
+
+    detailPanel.appendChild(dGrid);
+    body.appendChild(detailPanel);
+
     details.appendChild(body);
     return details;
 }

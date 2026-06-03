@@ -43,10 +43,15 @@
 #define FPS_STEP_LED      0x0F  /* LED state (outbound): d1=ledType, d2=data       */
 #define FPS_TRACK_LEN     0x10  /* track length: d1=trackNr(0-6), d2=length(1-16)       */
 #define FPS_MIDI_CHAN     0x11  /* track MIDI ch: d1=trackNr(0-7), d2=ch(0=off,1-16)    */
-#define FPS_STEP_ON       0x12  /* set main step on:  d1=(voice<<3)|pat, d2=stepNr      */
-#define FPS_STEP_OFF      0x13  /* set main step off: d1=(voice<<3)|pat, d2=stepNr      */
-#define FPS_STEP_DUMP_REQ 0x14  /* request step dump: d1=voice(0-6), d2=pat(0-7)        */
-#define FPS_STEP_STATE    0x15  /* step state (outbound): d1=(voice<<3)|pat, d2=(stepNr<<1)|on */
+#define FPS_STEP_ON        0x12  /* set main step on:  d1=(voice<<3)|pat, d2=stepNr           */
+#define FPS_STEP_OFF       0x13  /* set main step off: d1=(voice<<3)|pat, d2=stepNr           */
+#define FPS_STEP_DUMP_REQ  0x14  /* request step dump: d1=voice(0-6), d2=pat(0-7)             */
+#define FPS_STEP_STATE     0x15  /* step state (outbound): d1=(voice<<3)|pat, d2=(stepNr<<1)|on */
+#define FPS_STEP_SELECT    0x16  /* select step for param editing + arm param dump: d1=(voice<<3)|pat, d2=stepNr */
+#define FPS_STEP_PARAM_SET 0x17  /* set param on selected step: d1=fieldId(0-10), d2=value    */
+#define FPS_STEP_PARAM_STATE 0x18 /* step param (outbound): d1=fieldId(0-10), d2=value        */
+/* fieldIds: 0=note 1=vol_val 2=vol_active 3=prob_val 4=prob_skip
+ *           5=p1nr_lo 6=p1nr_hi 7=p1val 8=p2nr_lo 9=p2nr_hi 10=p2val */
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done     */
 
 extern uint8_t fps_mode;

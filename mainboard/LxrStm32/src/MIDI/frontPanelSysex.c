@@ -29,6 +29,12 @@ static uint8_t fps_stepDumpVoice = 0;
 static uint8_t fps_stepDumpPat   = 0;
 static uint8_t fps_stepDumpStep  = 0xFF;
 
+/* Selected step for param editing and param dump */
+static uint8_t fps_activeStepVoice = 0;
+static uint8_t fps_activeStepPat   = 0;
+static uint8_t fps_activeStep      = 0;
+static uint8_t fps_paramDumpIdx    = 0xFF; /* 0-10=dumping field N, 0xFF=idle */
+
 static uint8_t fps_prescalerToIndex(uint8_t pre)
 {
     switch (pre) {
@@ -119,6 +125,29 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
             fps_stepDumpPat   = d2 & 0x07;
             fps_stepDumpStep  = 0;
             return;
+        case FPS_STEP_SELECT:
+            fps_activeStepVoice = (d1 >> 3) & 0x07;
+            fps_activeStepPat   = d1 & 0x07;
+            fps_activeStep      = d2 & 0x0F;
+            fps_paramDumpIdx    = 0;
+            return;
+        case FPS_STEP_PARAM_SET: {
+            Step *s = &seq_patternSet.seq_subStepPattern[fps_activeStepPat][fps_activeStepVoice][fps_activeStep];
+            switch (d1) {
+                case 0:  s->note     = d2;                                       break;
+                case 1:  s->volume   = (s->volume & 0x80) | (d2 & 0x7F);        break;
+                case 2:  s->volume   = (d2 ? 0x80 : 0x00) | (s->volume & 0x7F); break;
+                case 3:  s->prob     = (s->prob & 0x80) | (d2 & 0x7F);          break;
+                case 4:  s->prob     = (d2 ? 0x80 : 0x00) | (s->prob & 0x7F);   break;
+                case 5:  s->param1Nr = (s->param1Nr & 0x80) | (d2 & 0x7F);      break;
+                case 6:  s->param1Nr = (d2 ? 0x80 : 0x00) | (s->param1Nr & 0x7F); break;
+                case 7:  s->param1Val = d2;                                      break;
+                case 8:  s->param2Nr = (s->param2Nr & 0x80) | (d2 & 0x7F);      break;
+                case 9:  s->param2Nr = (d2 ? 0x80 : 0x00) | (s->param2Nr & 0x7F); break;
+                case 10: s->param2Val = d2;                                      break;
+            }
+            return;
+        }
         default:               return;
     }
 
@@ -139,23 +168,25 @@ void fps_sendStateDump(void)
     fps_dumpIdx = 1;
 }
 
-/* SysTick runs at 4000 Hz (0.25 ms/tick). USB IN polls at 1 ms intervals.
- * Sending faster than one message per USB frame causes usb_flushMidi() to
- * cancel in-flight DMA transfers before the host can read them, dropping
- * dump messages. Wait at least 4 ticks (1 ms) between sends. */
-#define FPS_DUMP_TICKS 4
+/* SysTick runs at 4000 Hz (0.25 ms/tick).
+ * USB: needs ≥1 ms between sends (1 USB frame); DIN: 6-byte SysEx takes 1.92 ms to
+ * transmit at 31.25 kbaud, so the UART FIFO drains ~3 bytes per 1 ms tick. At 4 ticks
+ * (1 ms) the FIFO grows by ~3 bytes per message and overflows after ~85 messages.
+ * 8 ticks (2 ms) gives 6.25 bytes drained per message — safely above the 6-byte load. */
+#define FPS_DUMP_TICKS 8
 
 //------------------------------------------------------
 void fps_tick(void)
 {
-    if (fps_dumpIdx == 0 && fps_stepDumpStep > 15) return;
+    if (fps_dumpIdx == 0 && fps_stepDumpStep > 15 && fps_paramDumpIdx > 10) return;
 
     static uint32_t fps_lastDumpTick = 0;
     if (systick_ticks - fps_lastDumpTick < FPS_DUMP_TICKS) return;
     fps_lastDumpTick = systick_ticks;
 
-    /* State dump takes priority; step dump runs after it finishes */
-    if (fps_dumpIdx == 0) {
+    /* Priority: state dump > step dump > param dump */
+    if (fps_dumpIdx > 0) goto state_dump;
+    if (fps_stepDumpStep <= 15) {
         uint8_t on = (seq_patternSet.seq_mainSteps[fps_stepDumpPat][fps_stepDumpVoice] >> fps_stepDumpStep) & 1;
         fps_sendSysEx(FPS_STEP_STATE,
                       (fps_stepDumpVoice << 3) | fps_stepDumpPat,
@@ -164,7 +195,30 @@ void fps_tick(void)
             fps_stepDumpStep = 0xFF;
         return;
     }
+    {
+        /* param dump */
+        const Step *s = &seq_patternSet.seq_subStepPattern[fps_activeStepPat][fps_activeStepVoice][fps_activeStep];
+        uint8_t val;
+        switch (fps_paramDumpIdx) {
+            case 0:  val = s->note;                    break;
+            case 1:  val = s->volume & 0x7F;           break;
+            case 2:  val = (s->volume >> 7) & 0x01;    break;
+            case 3:  val = s->prob & 0x7F;             break;
+            case 4:  val = (s->prob >> 7) & 0x01;      break;
+            case 5:  val = s->param1Nr & 0x7F;         break;
+            case 6:  val = (s->param1Nr >> 7) & 0x01;  break;
+            case 7:  val = s->param1Val;               break;
+            case 8:  val = s->param2Nr & 0x7F;         break;
+            case 9:  val = (s->param2Nr >> 7) & 0x01;  break;
+            default: val = s->param2Val;               break;
+        }
+        fps_sendSysEx(FPS_STEP_PARAM_STATE, fps_paramDumpIdx, val);
+        if (++fps_paramDumpIdx > 10)
+            fps_paramDumpIdx = 0xFF;
+        return;
+    }
 
+state_dump:
     if (fps_dumpIdx <= 127) {
         fps_sendSysEx(FPS_CC,
                       (uint8_t)(fps_dumpIdx - 1),
