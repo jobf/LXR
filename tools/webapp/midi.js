@@ -34,6 +34,8 @@ const FPS_COPY_TRACK_PATTERN = 0x27;
 const FPS_CLEAR_AUTOM        = 0x28;
 const FPS_VOICE_DUMP         = 0x29;
 const FPS_VOICE_DUMP_REQ     = 0x2A;
+const FPS_MOD_MATRIX_DUMP    = 0x2B;
+const FPS_MOD_MATRIX_DUMP_REQ = 0x2C;
 const FPS_STATE_DUMP        = 0x7F;
 
 // Param layout per voice for FPS_VOICE_DUMP — must match firmware fps_sendVoiceDump order.
@@ -79,6 +81,7 @@ class FPSMidi {
         this.onSomFreq          = null;  // (trackNr, freq) called on incoming FPS_SOM_FREQ
         this.onGlobCC           = null;  // (subCmd, value) called on incoming FPS_GLOB_CC
         this.onDumpDone         = null;  // () called when FPS_STATE_DUMP done arrives
+        this.onModMatrixDump    = null;  // (veloTargets, lfoTargets) called on incoming FPS_MOD_MATRIX_DUMP
         this.onConnectionChange = null;
     }
 
@@ -135,6 +138,10 @@ class FPSMidi {
     requestVoiceDumps() {
         for (let v = 0; v < 6; v++)
             setTimeout(() => this._send(FPS_VOICE_DUMP_REQ, v, 0x00), v * 20);
+    }
+
+    requestModMatrixDump() {
+        this._send(FPS_MOD_MATRIX_DUMP_REQ, 0x00, 0x00);
     }
 
     // Send a param change. paramNr is 1-based (matches ParamEnums).
@@ -304,6 +311,25 @@ class FPSMidi {
         this._sendBulk(FPS_VOICE_DUMP, payload);
     }
 
+    _parseModMatrixDump(payload) {
+        if (payload.length < 24) return;
+        const veloTargets = new Uint16Array(6);
+        const lfoTargets  = new Uint16Array(6);
+        for (let i = 0; i < 6; i++) {
+            const lo = payload[i * 2];
+            const hi = payload[i * 2 + 1];
+            veloTargets[i] = ((hi & 0x01) << 7) | (lo & 0x7F);
+        }
+        for (let i = 0; i < 6; i++) {
+            const lo = payload[12 + i * 2];
+            const hi = payload[12 + i * 2 + 1];
+            lfoTargets[i] = ((hi & 0x01) << 7) | (lo & 0x7F);
+        }
+        this._veloTargets.set(veloTargets);
+        this._lfoTargets.set(lfoTargets);
+        this.onModMatrixDump?.(veloTargets, lfoTargets);
+    }
+
     _parseVoiceDump(payload) {
         const voiceNr = payload[0];
         if (voiceNr > 5) return;
@@ -328,6 +354,11 @@ class FPSMidi {
 
         if (cmd === FPS_VOICE_DUMP) {
             this._parseVoiceDump(data.slice(3, data.length - 1));
+            return;
+        }
+
+        if (cmd === FPS_MOD_MATRIX_DUMP) {
+            this._parseModMatrixDump(data.slice(3, data.length - 1));
             return;
         }
 

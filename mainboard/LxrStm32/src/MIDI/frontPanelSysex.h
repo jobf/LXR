@@ -70,6 +70,8 @@
 #define FPS_CLEAR_AUTOM        0x28  /* clear automation: d1=voice(0-6), d2=slot(0=P1,1=P2)           */
 #define FPS_VOICE_DUMP         0x29  /* bulk voice dump: payload=[voiceNr(0-5), params...] bidirectional */
 #define FPS_VOICE_DUMP_REQ     0x2A  /* request voice dump: d1=voiceNr(0-5), d2=0                        */
+#define FPS_MOD_MATRIX_DUMP    0x2B  /* bulk mod matrix dump: payload=[v0lo,v0hi,...,v5hi,l0lo,...,l5hi] bidirectional */
+#define FPS_MOD_MATRIX_DUMP_REQ 0x2C /* request mod matrix dump: d1=0, d2=0                              */
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done     */
 
 /* FRONT_GLOB_STATE sub-commands (also used as GLOB_CC sub-commands on the AVR) */
@@ -94,6 +96,9 @@ void fps_sendBulkSysEx(uint8_t cmd, uint8_t *data, uint8_t len);
 
 /* Send all parameters for one voice as a single FPS_VOICE_DUMP message */
 void fps_sendVoiceDump(uint8_t voiceNr);
+
+/* Send all velo and LFO mod targets as a single FPS_MOD_MATRIX_DUMP message */
+void fps_sendModMatrixDump(void);
 
 /* Called by MidiParser when a complete front panel SysEx message arrives */
 void fps_dispatchSysEx(uint8_t cmd, uint8_t *data, uint8_t len);

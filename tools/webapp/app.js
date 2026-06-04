@@ -1388,6 +1388,7 @@ document.getElementById('btn-connect').addEventListener('click', async () => {
         setStatus('Connected');
         document.getElementById('btn-dump').disabled = false;
         document.getElementById('btn-voice-dump').disabled = false;
+        document.getElementById('btn-mod-matrix-dump').disabled = false;
         document.getElementById('btn-runstop').disabled = false;
         document.getElementById('bpm-input').disabled = false;
         document.getElementById('btn-connect').textContent = 'Reconnect';
@@ -1404,6 +1405,11 @@ document.getElementById('btn-dump').addEventListener('click', () => {
 document.getElementById('btn-voice-dump').addEventListener('click', () => {
     console.log('Requesting voice dumps…');
     midi.requestVoiceDumps();
+});
+
+document.getElementById('btn-mod-matrix-dump').addEventListener('click', () => {
+    console.log('Requesting mod matrix dump…');
+    midi.requestModMatrixDump();
 });
 
 let running = false;

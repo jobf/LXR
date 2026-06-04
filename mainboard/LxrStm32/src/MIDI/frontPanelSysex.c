@@ -144,6 +144,24 @@ void fps_sendVoiceDump(uint8_t voiceNr)
 }
 
 //------------------------------------------------------
+void fps_sendModMatrixDump(void)
+{
+    uint8_t buf[24];
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < 6; i++) {
+        uint16_t dest = seq_normalKitState.frontPanelAutomationTargets.velocityDestination[i];
+        buf[n++] = dest & 0x7F;
+        buf[n++] = (dest >> 7) & 0x01;
+    }
+    for (uint8_t i = 0; i < 6; i++) {
+        uint16_t dest = seq_normalKitState.frontPanelAutomationTargets.lfoDestination[i];
+        buf[n++] = dest & 0x7F;
+        buf[n++] = (dest >> 7) & 0x01;
+    }
+    fps_sendBulkSysEx(FPS_MOD_MATRIX_DUMP, buf, n);
+}
+
+//------------------------------------------------------
 void fps_dispatchSysEx(uint8_t cmd, uint8_t *data, uint8_t len)
 {
     uint8_t d1 = (len >= 1) ? data[0] : 0;
@@ -265,6 +283,23 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t *data, uint8_t len)
         case FPS_VOICE_DUMP_REQ:
             fps_sendVoiceDump(d1 & 0x07);
             return;
+        case FPS_MOD_MATRIX_DUMP_REQ:
+            fps_sendModMatrixDump();
+            return;
+        case FPS_MOD_MATRIX_DUMP: {
+            if (len < 24) return;
+            for (uint8_t i = 0; i < 6; i++) {
+                uint8_t lo = data[i * 2];
+                uint8_t hi = data[i * 2 + 1];
+                frontParser_dispatchMsg(FRONT_CC_VELO_TARGET, (uint8_t)((i << 1) | (hi & 0x01)), lo & 0x7F);
+            }
+            for (uint8_t i = 0; i < 6; i++) {
+                uint8_t lo = data[12 + i * 2];
+                uint8_t hi = data[12 + i * 2 + 1];
+                frontParser_dispatchMsg(FRONT_CC_LFO_TARGET, (uint8_t)((i << 1) | (hi & 0x01)), lo & 0x7F);
+            }
+            return;
+        }
         case FPS_VOICE_DUMP: {
             if (len < 2) return;
             uint8_t v = data[0];
