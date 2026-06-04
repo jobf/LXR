@@ -68,6 +68,8 @@
 #define FPS_COPY_PATTERN       0x26  /* copy pattern: d1=srcPat(0-7), d2=dstPat(0-7)                  */
 #define FPS_COPY_TRACK_PATTERN 0x27  /* copy track to pattern: d1=trackNr(0-6), d2=dstPat(0-7)        */
 #define FPS_CLEAR_AUTOM        0x28  /* clear automation: d1=voice(0-6), d2=slot(0=P1,1=P2)           */
+#define FPS_VOICE_DUMP         0x29  /* bulk voice dump: payload=[voiceNr(0-5), params...] bidirectional */
+#define FPS_VOICE_DUMP_REQ     0x2A  /* request voice dump: d1=voiceNr(0-5), d2=0                        */
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done     */
 
 /* FRONT_GLOB_STATE sub-commands (also used as GLOB_CC sub-commands on the AVR) */
@@ -87,8 +89,14 @@ extern uint8_t fps_mode;
 /* Send one SysEx message on the MIDI output port */
 void fps_sendSysEx(uint8_t cmd, uint8_t d1, uint8_t d2);
 
+/* Send a variable-length SysEx message */
+void fps_sendBulkSysEx(uint8_t cmd, uint8_t *data, uint8_t len);
+
+/* Send all parameters for one voice as a single FPS_VOICE_DUMP message */
+void fps_sendVoiceDump(uint8_t voiceNr);
+
 /* Called by MidiParser when a complete front panel SysEx message arrives */
-void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2);
+void fps_dispatchSysEx(uint8_t cmd, uint8_t *data, uint8_t len);
 
 /* Trigger a state dump; the actual send is spread across fps_tick() calls */
 void fps_sendStateDump(void);

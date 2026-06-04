@@ -221,8 +221,9 @@ static uint8_t parserState = IGNORE;	// state of the parser state machine. Set t
 									// we set it to ignore initially so that any random data we get before
 									// a valid msg header is ignored
 
-/* Accumulation buffer for front panel SysEx messages: mfr_id + cmd + d1 + d2 = 4 bytes */
-#define FPS_SYSEX_BUF_LEN 8
+/* Accumulation buffer for front panel SysEx messages.
+ * Sized for bulk messages (e.g. full kit dump ~242 bytes + header). */
+#define FPS_SYSEX_BUF_LEN 256
 static uint8_t fps_sysexBuf[FPS_SYSEX_BUF_LEN];
 static uint8_t fps_sysexLen = 0;
 
@@ -1345,24 +1346,46 @@ void midiParser_parseMidiMessage(MidiMsg msg)
       return; // no further action needed. we don't interpret sysex data right now
 
    /* Dispatch FPS SysEx received via USB.
-    * USB MIDI delivers our 6-byte SysEx (F0 MFR cmd d1 d2 F7) as two packets:
-    *   pkt1: status=F0  data1=MFR  data2=cmd
-    *   pkt2: status=d1  data1=d2   data2=F7
-    * Track across calls with a static pending flag. */
+    * sysxbyte is always 0 for USB packets, so all SysEx packets reach here.
+    * CIN_SYSEX_START packets carry 3 data bytes; CIN_SYSEX_END_1/2/3 carry
+    * 0/1/2 data bytes followed by F7. Detect end by checking for SYSEX_END
+    * in data2, data1, or status (in that order). */
    if (msg.bits.source == midiSourceUSB) {
-       static uint8_t fpsPending = 0;
-       static uint8_t fpsPendingCmd = 0;
+       static uint8_t fps_usbAccum = 0;
        if (msg.status == SYSEX_START && msg.data1 == FPS_MFR_ID) {
-           fpsPending = 1;
-           fpsPendingCmd = msg.data2;
+           fps_usbAccum = 1;
+           fps_sysexLen = 0;
+           fps_sysexBuf[fps_sysexLen++] = FPS_MFR_ID;
+           fps_sysexBuf[fps_sysexLen++] = msg.data2; /* cmd */
            return;
        }
-       if (fpsPending && msg.data2 == SYSEX_END) {
-           fps_dispatchSysEx(fpsPendingCmd, msg.status, msg.data1);
-           fpsPending = 0;
+       if (fps_usbAccum) {
+           if (msg.data2 == SYSEX_END) {
+               /* CIN_SYSEX_END_3: 2 data bytes + F7 */
+               if (fps_sysexLen < FPS_SYSEX_BUF_LEN) fps_sysexBuf[fps_sysexLen++] = msg.status;
+               if (fps_sysexLen < FPS_SYSEX_BUF_LEN) fps_sysexBuf[fps_sysexLen++] = msg.data1;
+               fps_usbAccum = 0;
+               if (fps_sysexLen >= 4 && fps_sysexBuf[0] == FPS_MFR_ID)
+                   fps_dispatchSysEx(fps_sysexBuf[1], &fps_sysexBuf[2], fps_sysexLen - 2);
+           } else if (msg.data1 == SYSEX_END) {
+               /* CIN_SYSEX_END_2: 1 data byte + F7 */
+               if (fps_sysexLen < FPS_SYSEX_BUF_LEN) fps_sysexBuf[fps_sysexLen++] = msg.status;
+               fps_usbAccum = 0;
+               if (fps_sysexLen >= 4 && fps_sysexBuf[0] == FPS_MFR_ID)
+                   fps_dispatchSysEx(fps_sysexBuf[1], &fps_sysexBuf[2], fps_sysexLen - 2);
+           } else if (msg.status == SYSEX_END) {
+               /* CIN_SYSEX_END_1: F7 only, no data bytes */
+               fps_usbAccum = 0;
+               if (fps_sysexLen >= 4 && fps_sysexBuf[0] == FPS_MFR_ID)
+                   fps_dispatchSysEx(fps_sysexBuf[1], &fps_sysexBuf[2], fps_sysexLen - 2);
+           } else {
+               /* CIN_SYSEX_START continuation: 3 data bytes */
+               if (fps_sysexLen < FPS_SYSEX_BUF_LEN) fps_sysexBuf[fps_sysexLen++] = msg.status;
+               if (fps_sysexLen < FPS_SYSEX_BUF_LEN) fps_sysexBuf[fps_sysexLen++] = msg.data1;
+               if (fps_sysexLen < FPS_SYSEX_BUF_LEN) fps_sysexBuf[fps_sysexLen++] = msg.data2;
+           }
            return;
        }
-       fpsPending = 0;
    }
 
 // --AS FILT filter messages here. Filter inline below to be more optimal
@@ -3735,8 +3758,8 @@ void midiParser_parseUartData(unsigned char data)
             case SYSEX_END:	  // get out of sysex mode
                if(parserState==SYSEX_DATA) {
                   /* dispatch front panel SysEx if mfr ID matches and length is exactly right */
-                  if (fps_sysexLen == 4 && fps_sysexBuf[0] == FPS_MFR_ID)
-                     fps_dispatchSysEx(fps_sysexBuf[1], fps_sysexBuf[2], fps_sysexBuf[3]);
+                  if (fps_sysexLen >= 4 && fps_sysexBuf[0] == FPS_MFR_ID)
+                     fps_dispatchSysEx(fps_sysexBuf[1], &fps_sysexBuf[2], fps_sysexLen - 2);
                   fps_sysexLen = 0;
                   parserState=MIDI_STATUS;
                   midiMsg_tmp.bits.length=0;
