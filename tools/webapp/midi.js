@@ -39,12 +39,12 @@ const FPS_STATE_DUMP        = 0x7F;
 // Param layout per voice for FPS_VOICE_DUMP — must match firmware fps_sendVoiceDump order.
 // Numbers are paramNr (matching PARAMS keys). 'velo'/'lfo' are 2-byte target slots.
 const VOICE_DUMP_LAYOUTS = [
-    [1,8,9,20,82,83,134,37,43,128,191,49,50,62,221,70,74,78,137,143,'velo',88,94,102,108,215,115,121,155,161,'lfo',173,179,185,197,203,209,229],   // Drum 1
-    [2,10,11,21,84,85,135,38,44,129,192,51,52,63,222,71,75,79,138,144,'velo',89,95,103,109,216,116,122,156,162,'lfo',174,180,186,198,204,210,230],  // Drum 2
-    [3,12,13,22,86,87,136,39,45,130,193,53,54,64,223,72,76,80,139,145,'velo',90,96,104,110,217,117,123,157,163,'lfo',175,181,187,199,205,211,231],  // Drum 3
-    [4,14,15,27,28,68,40,46,131,194,55,56,65,224,73,77,81,140,146,'velo',91,99,105,111,218,118,124,158,164,'lfo',176,182,188,200,206,212,232],      // Snare
-    [6,16,17,23,24,29,30,31,32,41,47,132,195,57,58,66,225,69,141,147,'velo',92,100,106,112,219,119,125,159,165,'lfo',177,183,189,201,207,213,233],  // Cymbal
-    [7,18,19,25,26,33,34,35,36,42,48,133,196,59,60,61,67,226,142,148,'velo',93,101,107,113,220,120,126,160,166,'lfo',178,184,190,202,208,214,234],  // Hat
+    [1,8,9,20,82,83,134,37,43,128,191,49,50,62,221,70,74,78,137,143,88,94,102,108,215,115,121,155,161,173,179,185,197,203,209,229],   // Drum 1
+    [2,10,11,21,84,85,135,38,44,129,192,51,52,63,222,71,75,79,138,144,89,95,103,109,216,116,122,156,162,174,180,186,198,204,210,230],  // Drum 2
+    [3,12,13,22,86,87,136,39,45,130,193,53,54,64,223,72,76,80,139,145,90,96,104,110,217,117,123,157,163,175,181,187,199,205,211,231],  // Drum 3
+    [4,14,15,27,28,68,40,46,131,194,55,56,65,224,73,77,81,140,146,91,99,105,111,218,118,124,158,164,176,182,188,200,206,212,232],      // Snare
+    [6,16,17,23,24,29,30,31,32,41,47,132,195,57,58,66,225,69,141,147,92,100,106,112,219,119,125,159,165,177,183,189,201,207,213,233],  // Cymbal
+    [7,18,19,25,26,33,34,35,36,42,48,133,196,59,60,61,67,226,142,148,93,101,107,113,220,120,126,160,166,178,184,190,202,208,214,234],  // Hat
 ];
 
 const FRONT_GLOB_FETCH        = 0x01;
@@ -299,17 +299,8 @@ class FPSMidi {
         if (voiceNr < 0 || voiceNr > 5) return;
         const layout = VOICE_DUMP_LAYOUTS[voiceNr];
         const payload = [voiceNr];
-        for (const slot of layout) {
-            if (slot === 'velo') {
-                const d = this._veloTargets[voiceNr] || 0;
-                payload.push((d >> 7) & 0x7F, d & 0x7F);
-            } else if (slot === 'lfo') {
-                const d = this._lfoTargets[voiceNr] || 0;
-                payload.push((d >> 7) & 0x7F, d & 0x7F);
-            } else {
-                payload.push(this._paramValues[slot] || 0);
-            }
-        }
+        for (const slot of layout)
+            payload.push(this._paramValues[slot] || 0);
         this._sendBulk(FPS_VOICE_DUMP, payload);
     }
 
@@ -320,19 +311,9 @@ class FPSMidi {
         let i = 1;
         for (const slot of layout) {
             if (i >= payload.length) break;
-            if (slot === 'velo') {
-                const dest = (payload[i++] << 7) | payload[i++];
-                this._veloTargets[voiceNr] = dest;
-                this.onVeloTarget?.(voiceNr, dest);
-            } else if (slot === 'lfo') {
-                const dest = (payload[i++] << 7) | payload[i++];
-                this._lfoTargets[voiceNr] = dest;
-                this.onLfoTarget?.(voiceNr, dest);
-            } else {
-                const value = payload[i++];
-                this._paramValues[slot] = value;
-                this.onParam?.(slot, value);
-            }
+            const value = payload[i++];
+            this._paramValues[slot] = value;
+            this.onParam?.(slot, value);
         }
     }
 

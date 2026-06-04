@@ -5,6 +5,7 @@
  */
 
 #include "frontPanelSysex.h"
+#include "frontPanelDumpDefinitions.h"
 #include "Uart.h"
 #include "MidiMessages.h"
 #include "MidiParser.h"
@@ -119,80 +120,24 @@ void fps_sendVoiceDump(uint8_t voiceNr)
 {
     if (voiceNr > 5) return;
 
-    uint8_t buf[41];
+    const uint8_t *params;
+    uint8_t count;
+    switch (voiceNr) {
+        case 0: params = fps_voiceParams_drum1;   count = sizeof(fps_voiceParams_drum1);   break;
+        case 1: params = fps_voiceParams_drum2;   count = sizeof(fps_voiceParams_drum2);   break;
+        case 2: params = fps_voiceParams_drum3;   count = sizeof(fps_voiceParams_drum3);   break;
+        case 3: params = fps_voiceParams_snare;   count = sizeof(fps_voiceParams_snare);   break;
+        case 4: params = fps_voiceParams_cymbal;  count = sizeof(fps_voiceParams_cymbal);  break;
+        default: params = fps_voiceParams_hat;    count = sizeof(fps_voiceParams_hat);     break;
+    }
+    uint8_t buf[37];
     const uint8_t *fp = (const uint8_t *)seq_normalKitState.frontPanelParams;
-    uint16_t vd = seq_normalKitState.frontPanelAutomationTargets.velocityDestination[voiceNr];
-    uint16_t lt = seq_normalKitState.frontPanelAutomationTargets.lfoDestination[voiceNr];
     uint8_t n = 0;
     buf[n++] = voiceNr;
 
-    if (voiceNr <= 2) {
-        uint8_t v = voiceNr;
-        buf[n++] = fp[v];        buf[n++] = fp[7+2*v];   buf[n++] = fp[8+2*v];   /* Wave Coarse Fine */
-        buf[n++] = fp[19+v];     buf[n++] = fp[81+2*v];  buf[n++] = fp[82+2*v];  /* ModWave FMAmt FMFreq */
-        buf[n++] = fp[134+v];                                                      /* Mod/Mix */
-        buf[n++] = fp[36+v];     buf[n++] = fp[42+v];    buf[n++] = fp[128+v];   /* FilterFreq Res FiltDrive */
-        buf[n++] = fp[191+v];                                                      /* FilterType */
-        buf[n++] = fp[48+2*v];   buf[n++] = fp[49+2*v];  buf[n++] = fp[61+v];    /* VeloAtk VeloDcy Slope */
-        buf[n++] = fp[221+v];                                                      /* EnvPos */
-        buf[n++] = fp[69+v];     buf[n++] = fp[73+v];    buf[n++] = fp[77+v];    /* VModDcy VModAmt VModPS */
-        buf[n++] = fp[137+v];    buf[n++] = fp[143+v];                            /* VolModOO VeloModAmt */
-        buf[n++] = (uint8_t)(vd >> 7); buf[n++] = (uint8_t)(vd & 0x7F);          /* VeloDest hi lo */
-        buf[n++] = fp[87+v];     buf[n++] = fp[93+v];    buf[n++] = fp[101+v];   /* Vol Pan Drive */
-        buf[n++] = fp[107+v];    buf[n++] = fp[215+v];                            /* Decim AudioOut */
-        buf[n++] = fp[114+v];    buf[n++] = fp[120+v];                            /* LFOFreq LFOAmt */
-        buf[n++] = fp[155+v];    buf[n++] = fp[161+v];                            /* LFOWave LFOVoice */
-        buf[n++] = (uint8_t)(lt >> 7); buf[n++] = (uint8_t)(lt & 0x7F);          /* LFOTarget hi lo */
-        buf[n++] = fp[173+v];    buf[n++] = fp[179+v];   buf[n++] = fp[185+v];   /* LFORetrig Sync Offset */
-        buf[n++] = fp[197+v];    buf[n++] = fp[203+v];   buf[n++] = fp[209+v];   /* TransVol Wave Freq */
-        buf[n++] = fp[229+v];                                                      /* Morph */
-    } else if (voiceNr == 3) {
-        /* Snare */
-        buf[n++] = fp[3];  buf[n++] = fp[13]; buf[n++] = fp[14];                 /* Wave Coarse Fine */
-        buf[n++] = fp[26]; buf[n++] = fp[27]; buf[n++] = fp[67];                 /* NoiseFreq NoiseMix Repeat */
-        buf[n++] = fp[39]; buf[n++] = fp[45]; buf[n++] = fp[131]; buf[n++] = fp[194]; /* FiltFreq Res FiltDrv FiltType */
-        buf[n++] = fp[54]; buf[n++] = fp[55]; buf[n++] = fp[64];  buf[n++] = fp[224]; /* VeloAtk Dcy Slope EnvPos */
-        buf[n++] = fp[72]; buf[n++] = fp[76]; buf[n++] = fp[80];                 /* VModDcy VModAmt VModPS */
-        buf[n++] = fp[140]; buf[n++] = fp[146];                                   /* VolModOO VeloModAmt */
-        buf[n++] = (uint8_t)(vd >> 7); buf[n++] = (uint8_t)(vd & 0x7F);
-        buf[n++] = fp[90];  buf[n++] = fp[98];  buf[n++] = fp[104]; buf[n++] = fp[110]; /* Vol Pan Drive Decim */
-        buf[n++] = fp[218]; buf[n++] = fp[117]; buf[n++] = fp[123];              /* AudioOut LFOFreq LFOAmt */
-        buf[n++] = fp[158]; buf[n++] = fp[164];                                   /* LFOWave LFOVoice */
-        buf[n++] = (uint8_t)(lt >> 7); buf[n++] = (uint8_t)(lt & 0x7F);
-        buf[n++] = fp[176]; buf[n++] = fp[182]; buf[n++] = fp[188];              /* LFORetrig Sync Offset */
-        buf[n++] = fp[200]; buf[n++] = fp[206]; buf[n++] = fp[212]; buf[n++] = fp[232]; /* TransVol Wave Freq Morph */
-    } else if (voiceNr == 4) {
-        /* Cymbal */
-        buf[n++] = fp[5];  buf[n++] = fp[15]; buf[n++] = fp[16];                 /* Wave Coarse Fine */
-        buf[n++] = fp[22]; buf[n++] = fp[23]; buf[n++] = fp[28];                 /* ModWave1 ModWave2 Freq1 */
-        buf[n++] = fp[29]; buf[n++] = fp[30]; buf[n++] = fp[31];                 /* Freq2 Gain1 Gain2 */
-        buf[n++] = fp[40]; buf[n++] = fp[46]; buf[n++] = fp[132]; buf[n++] = fp[195]; /* FiltFreq Res FiltDrv FiltType */
-        buf[n++] = fp[56]; buf[n++] = fp[57]; buf[n++] = fp[65];  buf[n++] = fp[225]; /* VeloAtk Dcy Slope EnvPos */
-        buf[n++] = fp[68];                                                         /* Repeat */
-        buf[n++] = fp[141]; buf[n++] = fp[147];                                   /* VolModOO VeloModAmt */
-        buf[n++] = (uint8_t)(vd >> 7); buf[n++] = (uint8_t)(vd & 0x7F);
-        buf[n++] = fp[91];  buf[n++] = fp[99];  buf[n++] = fp[105]; buf[n++] = fp[111]; /* Vol Pan Drive Decim */
-        buf[n++] = fp[219]; buf[n++] = fp[118]; buf[n++] = fp[124];              /* AudioOut LFOFreq LFOAmt */
-        buf[n++] = fp[159]; buf[n++] = fp[165];                                   /* LFOWave LFOVoice */
-        buf[n++] = (uint8_t)(lt >> 7); buf[n++] = (uint8_t)(lt & 0x7F);
-        buf[n++] = fp[177]; buf[n++] = fp[183]; buf[n++] = fp[189];              /* LFORetrig Sync Offset */
-        buf[n++] = fp[201]; buf[n++] = fp[207]; buf[n++] = fp[213]; buf[n++] = fp[233]; /* TransVol Wave Freq Morph */
-    } else {
-        /* Hat */
-        buf[n++] = fp[6];  buf[n++] = fp[17]; buf[n++] = fp[18];                 /* Wave Coarse Fine */
-        buf[n++] = fp[24]; buf[n++] = fp[25]; buf[n++] = fp[32];                 /* ModWave1 ModWave2 Freq1 */
-        buf[n++] = fp[33]; buf[n++] = fp[34]; buf[n++] = fp[35];                 /* Freq2 Gain1 Gain2 */
-        buf[n++] = fp[41]; buf[n++] = fp[47]; buf[n++] = fp[133]; buf[n++] = fp[196]; /* FiltFreq Res FiltDrv FiltType */
-        buf[n++] = fp[58]; buf[n++] = fp[59]; buf[n++] = fp[60];  buf[n++] = fp[66]; /* VeloAtk D1 D2 Slope */
-        buf[n++] = fp[226];                                                        /* EnvPos */
-        buf[n++] = fp[142]; buf[n++] = fp[148];                                   /* VolModOO VeloModAmt */
-        buf[n++] = (uint8_t)(vd >> 7); buf[n++] = (uint8_t)(vd & 0x7F);
-        buf[n++] = fp[92];  buf[n++] = fp[100]; buf[n++] = fp[106]; buf[n++] = fp[112]; /* Vol Pan Drive Decim */
-        buf[n++] = fp[220]; buf[n++] = fp[119]; buf[n++] = fp[125];              /* AudioOut LFOFreq LFOAmt */
-        buf[n++] = fp[160]; buf[n++] = fp[166];                                   /* LFOWave LFOVoice */
-        buf[n++] = (uint8_t)(lt >> 7); buf[n++] = (uint8_t)(lt & 0x7F);
-        buf[n++] = fp[178]; buf[n++] = fp[184]; buf[n++] = fp[190];              /* LFORetrig Sync Offset */
-        buf[n++] = fp[202]; buf[n++] = fp[208]; buf[n++] = fp[214]; buf[n++] = fp[234]; /* TransVol Wave Freq Morph */
+    for (uint8_t i = 0; i < count; i++) {
+        uint8_t pn = params[i];
+        buf[n++] = fp[pn < 128 ? pn - 1 : pn];
     }
 
     fps_sendBulkSysEx(FPS_VOICE_DUMP, buf, n);
@@ -324,80 +269,25 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t *data, uint8_t len)
             if (len < 2) return;
             uint8_t v = data[0];
             if (v > 5) return;
-            const uint8_t *p = data + 1;
-            uint8_t i = 0;
-#define DM(pn, val) frontParser_dispatchMsg(MIDI_CC,    (pn)-1,     (val))
-#define D2(pn, val) frontParser_dispatchMsg(FRONT_CC_2, (pn)-128,   (val))
-#define VT(hi, lo)  frontParser_dispatchMsg(FRONT_CC_VELO_TARGET, (v<<1)|((hi)&1), (lo))
-#define LT(hi, lo)  frontParser_dispatchMsg(FRONT_CC_LFO_TARGET,  (v<<1)|((hi)&1), (lo))
-            if (v <= 2) {
-                DM(1+v,    p[i++]); DM(8+2*v,  p[i++]); DM(9+2*v,  p[i++]);
-                DM(20+v,   p[i++]); DM(82+2*v, p[i++]); DM(83+2*v, p[i++]);
-                D2(134+v,  p[i++]);
-                DM(37+v,   p[i++]); DM(43+v,   p[i++]); D2(128+v,  p[i++]);
-                D2(191+v,  p[i++]);
-                DM(49+2*v, p[i++]); DM(50+2*v, p[i++]); DM(62+v,   p[i++]);
-                D2(221+v,  p[i++]);
-                DM(70+v,   p[i++]); DM(74+v,   p[i++]); DM(78+v,   p[i++]);
-                D2(137+v,  p[i++]); D2(143+v,  p[i++]);
-                { uint8_t hi=p[i++], lo=p[i++]; VT(hi, lo); }
-                DM(88+v,   p[i++]); DM(94+v,   p[i++]); DM(102+v,  p[i++]);
-                DM(108+v,  p[i++]); D2(215+v,  p[i++]);
-                DM(115+v,  p[i++]); DM(121+v,  p[i++]);
-                D2(155+v,  p[i++]); D2(161+v,  p[i++]);
-                { uint8_t hi=p[i++], lo=p[i++]; LT(hi, lo); }
-                D2(173+v,  p[i++]); D2(179+v,  p[i++]); D2(185+v,  p[i++]);
-                D2(197+v,  p[i++]); D2(203+v,  p[i++]); D2(209+v,  p[i++]);
-                D2(229+v,  p[i++]);
-            } else if (v == 3) {
-                DM(4,  p[i++]); DM(14, p[i++]); DM(15, p[i++]);
-                DM(27, p[i++]); DM(28, p[i++]); DM(68, p[i++]);
-                DM(40, p[i++]); DM(46, p[i++]); D2(131, p[i++]); D2(194, p[i++]);
-                DM(55, p[i++]); DM(56, p[i++]); DM(65, p[i++]); D2(224, p[i++]);
-                DM(73, p[i++]); DM(77, p[i++]); DM(81, p[i++]);
-                D2(140, p[i++]); D2(146, p[i++]);
-                { uint8_t hi=p[i++], lo=p[i++]; VT(hi, lo); }
-                DM(91,  p[i++]); DM(99,  p[i++]); DM(105, p[i++]); DM(111, p[i++]);
-                D2(218, p[i++]); DM(118, p[i++]); DM(124, p[i++]);
-                D2(158, p[i++]); D2(164, p[i++]);
-                { uint8_t hi=p[i++], lo=p[i++]; LT(hi, lo); }
-                D2(176, p[i++]); D2(182, p[i++]); D2(188, p[i++]);
-                D2(200, p[i++]); D2(206, p[i++]); D2(212, p[i++]); D2(232, p[i++]);
-            } else if (v == 4) {
-                DM(6,  p[i++]); DM(16, p[i++]); DM(17, p[i++]);
-                DM(23, p[i++]); DM(24, p[i++]); DM(29, p[i++]);
-                DM(30, p[i++]); DM(31, p[i++]); DM(32, p[i++]);
-                DM(41, p[i++]); DM(47, p[i++]); D2(132, p[i++]); D2(195, p[i++]);
-                DM(57, p[i++]); DM(58, p[i++]); DM(66, p[i++]); D2(225, p[i++]);
-                DM(69, p[i++]);
-                D2(141, p[i++]); D2(147, p[i++]);
-                { uint8_t hi=p[i++], lo=p[i++]; VT(hi, lo); }
-                DM(92,  p[i++]); DM(100, p[i++]); DM(106, p[i++]); DM(112, p[i++]);
-                D2(219, p[i++]); DM(119, p[i++]); DM(125, p[i++]);
-                D2(159, p[i++]); D2(165, p[i++]);
-                { uint8_t hi=p[i++], lo=p[i++]; LT(hi, lo); }
-                D2(177, p[i++]); D2(183, p[i++]); D2(189, p[i++]);
-                D2(201, p[i++]); D2(207, p[i++]); D2(213, p[i++]); D2(233, p[i++]);
-            } else {
-                DM(7,  p[i++]); DM(18, p[i++]); DM(19, p[i++]);
-                DM(25, p[i++]); DM(26, p[i++]); DM(33, p[i++]);
-                DM(34, p[i++]); DM(35, p[i++]); DM(36, p[i++]);
-                DM(42, p[i++]); DM(48, p[i++]); D2(133, p[i++]); D2(196, p[i++]);
-                DM(59, p[i++]); DM(60, p[i++]); DM(61, p[i++]); DM(67, p[i++]);
-                D2(226, p[i++]);
-                D2(142, p[i++]); D2(148, p[i++]);
-                { uint8_t hi=p[i++], lo=p[i++]; VT(hi, lo); }
-                DM(93,  p[i++]); DM(101, p[i++]); DM(107, p[i++]); DM(113, p[i++]);
-                D2(220, p[i++]); DM(120, p[i++]); DM(126, p[i++]);
-                D2(160, p[i++]); D2(166, p[i++]);
-                { uint8_t hi=p[i++], lo=p[i++]; LT(hi, lo); }
-                D2(178, p[i++]); D2(184, p[i++]); D2(190, p[i++]);
-                D2(202, p[i++]); D2(208, p[i++]); D2(214, p[i++]); D2(234, p[i++]);
+            const uint8_t *params;
+            uint8_t count;
+            switch (v) {
+                case 0: params = fps_voiceParams_drum1;   count = sizeof(fps_voiceParams_drum1);   break;
+                case 1: params = fps_voiceParams_drum2;   count = sizeof(fps_voiceParams_drum2);   break;
+                case 2: params = fps_voiceParams_drum3;   count = sizeof(fps_voiceParams_drum3);   break;
+                case 3: params = fps_voiceParams_snare;   count = sizeof(fps_voiceParams_snare);   break;
+                case 4: params = fps_voiceParams_cymbal;  count = sizeof(fps_voiceParams_cymbal);  break;
+                default: params = fps_voiceParams_hat;    count = sizeof(fps_voiceParams_hat);     break;
             }
-#undef DM
-#undef D2
-#undef VT
-#undef LT
+            if (len < (uint8_t)(count + 1)) return;
+            for (uint8_t i = 0; i < count; i++) {
+                uint8_t pn = params[i];
+                uint8_t val = data[1 + i];
+                if (pn < 128)
+                    frontParser_dispatchMsg(MIDI_CC, pn - 1, val);
+                else
+                    frontParser_dispatchMsg(FRONT_CC_2, pn - 128, val);
+            }
             return;
         }
         case FPS_STEP_PARAM_SET: {
