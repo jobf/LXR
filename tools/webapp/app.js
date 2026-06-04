@@ -113,8 +113,9 @@ midi.onParam = (paramNr, value) => {
 
     const tog = toggles[paramNr];
     if (tog) {
+        tog._on = !!value;
         tog.textContent = value ? 'On' : 'Off';
-        tog.classList.toggle('active', !!value);
+        tog.classList.toggle('active', tog._on);
     }
 
     // LFO Voice changed → repopulate the matching LFO Target select
@@ -285,40 +286,38 @@ function populatePorts() {
 
 // --- UI building ---
 
-function buildSlider(paramNr, label, min = 0, max = 127, bipolar = false) {
+function buildSlider(label, min, max, bipolar, onChange) {
     const wrap = document.createElement('div');
     wrap.className = 'param';
-
     const lbl = document.createElement('span');
     lbl.className = 'param-label';
     lbl.textContent = label;
-
     const row = document.createElement('div');
     row.className = 'param-row';
-
     const inp = document.createElement('input');
     inp.type = 'range';
     inp.min = min;
     inp.max = max;
     inp.value = min;
-
     const disp = document.createElement('span');
     disp.className = 'param-value';
-    disp.textContent = '0';
-
+    disp.textContent = bipolar ? min - 63 : min;
     inp.addEventListener('input', () => {
         const v = parseInt(inp.value, 10);
         disp.textContent = bipolar ? v - 63 : v;
-        sendThrottled(paramNr, v);
+        onChange(v);
     });
-
     row.appendChild(inp);
     row.appendChild(disp);
     wrap.appendChild(lbl);
     wrap.appendChild(row);
+    return { el: wrap, input: inp, display: disp };
+}
 
-    sliders[paramNr] = { input: inp, display: disp, bipolar };
-    return wrap;
+function buildParamSlider(paramNr, label, min = 0, max = 127, bipolar = false) {
+    const { el, input, display } = buildSlider(label, min, max, bipolar, v => sendThrottled(paramNr, v));
+    sliders[paramNr] = { input, display, bipolar };
+    return el;
 }
 
 function buildSelect(paramNr, label, options) {
@@ -424,7 +423,7 @@ function buildVoiceSection(voice) {
             } else if (p.toggle) {
                 grid.appendChild(buildParamToggle(n, label));
             } else {
-                grid.appendChild(buildSlider(n, label, p.min ?? 0, p.max ?? 127, p.bipolar ?? false));
+                grid.appendChild(buildParamSlider(n, label, p.min ?? 0, p.max ?? 127, p.bipolar ?? false));
             }
         }
 
@@ -453,37 +452,9 @@ const SEQ_TRACKS = ['Drum 1', 'Drum 2', 'Drum 3', 'Snare', 'Cymbal', 'Hihat', 'T
 const muteState = new Array(7).fill(false);
 
 function buildSeqSlider(label, subCmd, min = 0, max = 127) {
-    const wrap = document.createElement('div');
-    wrap.className = 'param';
-
-    const lbl = document.createElement('span');
-    lbl.className = 'param-label';
-    lbl.textContent = label;
-
-    const row = document.createElement('div');
-    row.className = 'param-row';
-
-    const inp = document.createElement('input');
-    inp.type = 'range';
-    inp.min = min;
-    inp.max = max;
-    inp.value = min;
-
-    const disp = document.createElement('span');
-    disp.className = 'param-value';
-    disp.textContent = min;
-
-    inp.addEventListener('input', () => {
-        disp.textContent = inp.value;
-        midi.seqCC(subCmd, parseInt(inp.value, 10));
-    });
-
-    row.appendChild(inp);
-    row.appendChild(disp);
-    wrap.appendChild(lbl);
-    wrap.appendChild(row);
-    seqSliders[subCmd] = { input: inp, display: disp };
-    return wrap;
+    const { el, input, display } = buildSlider(label, min, max, false, v => midi.seqCC(subCmd, v));
+    seqSliders[subCmd] = { input, display };
+    return el;
 }
 
 function buildSeqSelect(label, options, onChange, subCmd = null) {
@@ -506,54 +477,15 @@ function buildSeqSelect(label, options, onChange, subCmd = null) {
 }
 
 function buildParamToggle(paramNr, label) {
-    const wrap = document.createElement('div');
-    wrap.className = 'param';
-
-    const lbl = document.createElement('span');
-    lbl.className = 'param-label';
-    lbl.textContent = label;
-
-    const btn = document.createElement('button');
-    btn.className = 'toggle-btn';
-    btn.textContent = 'Off';
-
-    btn.addEventListener('click', () => {
-        const on = !btn.classList.contains('active');
-        btn.textContent = on ? 'On' : 'Off';
-        btn.classList.toggle('active', on);
-        sendThrottled(paramNr, on ? 1 : 0);
-    });
-
-    wrap.appendChild(lbl);
-    wrap.appendChild(btn);
+    const { el, btn } = buildToggle(label, v => sendThrottled(paramNr, v));
     toggles[paramNr] = btn;
-    return wrap;
+    return el;
 }
 
 function buildSeqToggle(label, subCmd) {
-    const wrap = document.createElement('div');
-    wrap.className = 'param';
-
-    const lbl = document.createElement('span');
-    lbl.className = 'param-label';
-    lbl.textContent = label;
-
-    const btn = document.createElement('button');
-    btn.className = 'toggle-btn';
-    btn.textContent = 'Off';
-    btn._on = false;
-
-    btn.addEventListener('click', () => {
-        btn._on = !btn._on;
-        btn.textContent = btn._on ? 'On' : 'Off';
-        btn.classList.toggle('active', btn._on);
-        midi.seqCC(subCmd, btn._on ? 1 : 0);
-    });
-
-    wrap.appendChild(lbl);
-    wrap.appendChild(btn);
+    const { el, btn } = buildToggle(label, v => midi.seqCC(subCmd, v));
     seqToggles[subCmd] = btn;
-    return wrap;
+    return el;
 }
 
 function buildArmBtn(label, onFire) {
@@ -583,54 +515,30 @@ function buildArmBtn(label, onFire) {
 }
 
 function buildGlobToggle(label, subCmd) {
-    const wrap = document.createElement('div');
-    wrap.className = 'param';
-
-    const lbl = document.createElement('span');
-    lbl.className = 'param-label';
-    lbl.textContent = label;
-
-    const btn = document.createElement('button');
-    btn.className = 'toggle-btn';
-    btn.textContent = 'Off';
-    btn._on = false;
-
-    btn.addEventListener('click', () => {
-        btn._on = !btn._on;
-        btn.textContent = btn._on ? 'On' : 'Off';
-        btn.classList.toggle('active', btn._on);
-        midi.globCC(subCmd, btn._on ? 1 : 0);
-    });
-
-    wrap.appendChild(lbl);
-    wrap.appendChild(btn);
+    const { el, btn } = buildToggle(label, v => midi.globCC(subCmd, v));
     globToggles[subCmd] = btn;
-    return wrap;
+    return el;
 }
 
 function buildToggle(label, onChange) {
     const wrap = document.createElement('div');
     wrap.className = 'param';
-
     const lbl = document.createElement('span');
     lbl.className = 'param-label';
     lbl.textContent = label;
-
     const btn = document.createElement('button');
     btn.className = 'toggle-btn';
     btn.textContent = 'Off';
-
-    let on = false;
+    btn._on = false;
     btn.addEventListener('click', () => {
-        on = !on;
-        btn.textContent = on ? 'On' : 'Off';
-        btn.classList.toggle('active', on);
-        onChange(on);
+        btn._on = !btn._on;
+        btn.textContent = btn._on ? 'On' : 'Off';
+        btn.classList.toggle('active', btn._on);
+        onChange(btn._on ? 1 : 0);
     });
-
     wrap.appendChild(lbl);
     wrap.appendChild(btn);
-    return wrap;
+    return { el: wrap, btn };
 }
 
 function buildGlobalSection() {
