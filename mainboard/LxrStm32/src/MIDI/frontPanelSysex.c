@@ -177,7 +177,7 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t d1, uint8_t d2)
             som_setFreq(d2, d1 & 0x07);
             return;
         case FPS_GLOB_CC:
-            uart_sendFrontpanelByte(FRONT_GLOB_CC);
+            uart_sendFrontpanelByte(FRONT_GLOB_STATE);
             uart_sendFrontpanelByte(d1);
             uart_sendFrontpanelByte(d2);
             return;
@@ -234,7 +234,7 @@ void fps_sendStateDump(void)
         }
     }
     /* Request GLOB state from AVR so it arrives before we reach index 362 */
-    uart_sendFrontpanelByte(FRONT_GLOB_CC);
+    uart_sendFrontpanelByte(FRONT_GLOB_STATE);
     uart_sendFrontpanelByte(FRONT_GLOB_STATE_REQ);
     uart_sendFrontpanelByte(0);
     fps_dumpIdx = 1;

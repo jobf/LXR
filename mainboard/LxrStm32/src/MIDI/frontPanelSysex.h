@@ -70,8 +70,8 @@
 #define FPS_CLEAR_AUTOM        0x28  /* clear automation: d1=voice(0-6), d2=slot(0=P1,1=P2)           */
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done     */
 
-/* FRONT_GLOB_CC sub-commands (also used as GLOB_CC sub-commands on the AVR) */
-#define FRONT_GLOB_CC            0xca
+/* FRONT_GLOB_STATE sub-commands (also used as GLOB_CC sub-commands on the AVR) */
+#define FRONT_GLOB_STATE            0xca
 #define FRONT_GLOB_FETCH         0x01  /* parameter fetch mode on/off */
 #define FRONT_GLOB_FOLLOW        0x02  /* follow pattern changes on/off */
 #define FRONT_GLOB_SCREENSAVER   0x03  /* screensaver on/off */
