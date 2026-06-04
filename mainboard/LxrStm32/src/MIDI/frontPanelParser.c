@@ -206,18 +206,19 @@ void frontParser_uncacheVoice(uint8_t voice)
    }
    if(midi_midiLfoCacheAvailable[voice])
    {
+      midiParser_originalCcValues[167 + voice] = midi_midiLfoCache[voice];
       switch(voice)
       {
          case 0:
          case 1:
          case 2:	modNode_setDestination(&voiceArray[voice].lfo.modTarget, midi_midiLfoCache[voice]);
             break;
-         case 3:	modNode_setDestination(&snareVoice.lfo.modTarget,midi_midiLfoCache[voice]);		
+         case 3:	modNode_setDestination(&snareVoice.lfo.modTarget,midi_midiLfoCache[voice]);
             break;
-         case 4:	modNode_setDestination(&cymbalVoice.lfo.modTarget, midi_midiLfoCache[voice]);		
+         case 4:	modNode_setDestination(&cymbalVoice.lfo.modTarget, midi_midiLfoCache[voice]);
             break;
          case 5:
-         case 6:	modNode_setDestination(&hatVoice.lfo.modTarget, midi_midiLfoCache[voice]);			
+         case 6:	modNode_setDestination(&hatVoice.lfo.modTarget, midi_midiLfoCache[voice]);
             break;
          default:
             break;
@@ -889,17 +890,18 @@ static void frontParser_handleMidiMessage()
             }
             else
             {
+               midiParser_originalCcValues[167 + lfoNr] = value;
                switch(lfoNr)
                {
                   case 0:
                   case 1:
                   case 2:	modNode_setDestination(&voiceArray[lfoNr].lfo.modTarget, value);
                      break;
-                  case 3:	modNode_setDestination(&snareVoice.lfo.modTarget,value);		
+                  case 3:	modNode_setDestination(&snareVoice.lfo.modTarget,value);
                      break;
-                  case 4:	modNode_setDestination(&cymbalVoice.lfo.modTarget, value);		
+                  case 4:	modNode_setDestination(&cymbalVoice.lfo.modTarget, value);
                      break;
-                  case 5:	modNode_setDestination(&hatVoice.lfo.modTarget, value);			
+                  case 5:	modNode_setDestination(&hatVoice.lfo.modTarget, value);
                      break;
                   default:
                      break;

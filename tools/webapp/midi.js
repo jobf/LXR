@@ -49,7 +49,8 @@ class FPSMidi {
         this.input = null;
         this.output = null;
         this.onParam = null;       // (paramNr, value) called on incoming FPS_CC/CC2
-        this.onLfoTarget = null;   // (lfoNr, dest) called on incoming FPS_LFO_TARGET (lfoNr 0-based)
+        this.onLfoTarget  = null;   // (lfoNr, dest) called on incoming FPS_LFO_TARGET (lfoNr 0-based)
+        this.onVeloTarget = null;   // (voiceNr, dest) called on incoming FPS_VELO_TARGET (voiceNr 0-based)
         this.onSeqCC = null;       // (subCmd, d2) called on incoming FPS_SEQ_CC
         this.onBpm = null;         // (bpm) called on incoming FPS_SET_BPM
         this.onTrackLen = null;    // (trackNr, length) called on incoming FPS_TRACK_LEN
@@ -283,6 +284,10 @@ class FPSMidi {
             const lfoNr = (d1 & 0xFE) >> 1;
             const dest  = ((d1 & 0x01) << 7) | d2;
             this.onLfoTarget?.(lfoNr, dest);
+        } else if (cmd === FPS_VELO_TARGET) {
+            const voiceNr = (d1 & 0xFE) >> 1;
+            const dest    = ((d1 & 0x01) << 7) | d2;
+            this.onVeloTarget?.(voiceNr, dest);
         } else if (cmd === FPS_SEQ_CC) {
             this.onSeqCC?.(d1, d2);
         } else if (cmd === FPS_SET_BPM) {

@@ -15,18 +15,15 @@
 #include "../Sequencer/sequencer.h"
 #include "../Sequencer/EuklidGenerator.h"
 #include "../Sequencer/SomGenerator.h"
-#include "../DSPAudio/DrumVoice.h"
-#include "../DSPAudio/Snare.h"
-#include "../DSPAudio/CymbalVoice.h"
-#include "../DSPAudio/HiHat.h"
 
 uint8_t fps_mode = 0;
 
-/* Dump state: 0=idle, 1-127=CC range, 128-254=CC2 range,
- * 255-260=LFO targets, 261-293=global state, 294-321=euclidean,
- * 322-342=track scale/rotation/transpose, 343=transpose on/off,
- * 344-351=roll+loop+pattern, 352-354=SOM X/Y/Flux, 355-361=SOM freq[0-6],
- * 362-366=GLOB settings, 367=send done */
+/* Dump state: 0=idle, 1-127=CC range, 128-254=CC2 range (velo targets 149-154
+ * and LFO targets 167-172 emitted with MSB packing as FPS_VELO_TARGET/FPS_LFO_TARGET),
+ * 255-287=global state, 288-315=euclidean,
+ * 316-336=track scale/rotation/transpose, 337=transpose on/off,
+ * 338-345=roll+loop+pattern, 346-348=SOM X/Y/Flux, 349-355=SOM freq[0-6],
+ * 356-360=GLOB settings, 361=SOM mode, 362=done */
 static uint16_t fps_dumpIdx = 0;
 
 /* GLOB values cached from AVR response (indexed by sub-cmd - 1: 0=fetch..4=load_perf) */
@@ -311,64 +308,56 @@ state_dump:
                       (uint8_t)(fps_dumpIdx - 1),
                       midiParser_originalCcValues[fps_dumpIdx]);
     } else if (fps_dumpIdx <= 254) {
-        fps_sendSysEx(FPS_CC2,
-                      (uint8_t)(fps_dumpIdx - 128),
-                      midiParser_originalCcValues[fps_dumpIdx]);
-    } else if (fps_dumpIdx <= 260) {
-        /* LFO target phase: emit one FPS_LFO_TARGET per LFO (indices 255-260 → lfoNr 0-5) */
-        uint8_t lfoNr = (uint8_t)(fps_dumpIdx - 255);
-        uint16_t dest;
-        switch (lfoNr) {
-            case 0: dest = voiceArray[0].lfo.modTarget.destination; break;
-            case 1: dest = voiceArray[1].lfo.modTarget.destination; break;
-            case 2: dest = voiceArray[2].lfo.modTarget.destination; break;
-            case 3: dest = snareVoice.lfo.modTarget.destination;    break;
-            case 4: dest = cymbalVoice.lfo.modTarget.destination;   break;
-            default: dest = hatVoice.lfo.modTarget.destination;     break;
+        uint8_t val = midiParser_originalCcValues[fps_dumpIdx];
+        if (fps_dumpIdx >= 149 && fps_dumpIdx <= 154) {
+            uint8_t n = (uint8_t)(fps_dumpIdx - 149);
+            fps_sendSysEx(FPS_VELO_TARGET, (n << 1) | ((val >> 7) & 0x01), val & 0x7F);
+        } else if (fps_dumpIdx >= 167 && fps_dumpIdx <= 172) {
+            uint8_t n = (uint8_t)(fps_dumpIdx - 167);
+            fps_sendSysEx(FPS_LFO_TARGET, (n << 1) | ((val >> 7) & 0x01), val & 0x7F);
+        } else {
+            fps_sendSysEx(FPS_CC2, (uint8_t)(fps_dumpIdx - 128), val);
         }
-        fps_sendSysEx(FPS_LFO_TARGET,
-                      (uint8_t)((lfoNr << 1) | ((dest >> 7) & 0x01)),
-                      (uint8_t)(dest & 0x7F));
-    } else if (fps_dumpIdx == 261) {
+    } else if (fps_dumpIdx == 255) {
         uint16_t bpm = seq_getBpm();
         fps_sendSysEx(FPS_SET_BPM, (uint8_t)(bpm & 0x7F), (uint8_t)((bpm >> 7) & 0x7F));
-    } else if (fps_dumpIdx == 262) {
+    } else if (fps_dumpIdx == 256) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_MIDI_ROUTING,      midiParser_getRouting());
-    } else if (fps_dumpIdx == 263) {
+    } else if (fps_dumpIdx == 257) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_MIDI_TX_FILTER,    (midiParser_txRxFilter >> 4) & 0x0F);
-    } else if (fps_dumpIdx == 264) {
+    } else if (fps_dumpIdx == 258) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_MIDI_RX_FILTER,    midiParser_txRxFilter & 0x0F);
-    } else if (fps_dumpIdx == 265) {
+    } else if (fps_dumpIdx == 259) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_BAR_RESET_MODE,    seq_resetBarOnPatternChange);
-    } else if (fps_dumpIdx == 266) {
+    } else if (fps_dumpIdx == 260) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_PC_TIME_MODE,      switchOnNextStep);
-    } else if (fps_dumpIdx == 267) {
+    } else if (fps_dumpIdx == 261) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRIGGER_GATE_MODE, trigger_isGateModeOn());
-    } else if (fps_dumpIdx == 268) {
+    } else if (fps_dumpIdx == 262) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRIGGER_IN_PPQ,    fps_prescalerToIndex(trigger_prescalerClockInput));
-    } else if (fps_dumpIdx == 269) {
+    } else if (fps_dumpIdx == 263) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRIGGER_OUT1_PPQ,  fps_prescalerToIndex(trigger_dividerClockOut1));
-    } else if (fps_dumpIdx == 270) {
+    } else if (fps_dumpIdx == 264) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRIGGER_OUT2_PPQ,  fps_prescalerToIndex(trigger_dividerClockOut2));
-    } else if (fps_dumpIdx == 271) {
+    } else if (fps_dumpIdx == 265) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SHUFFLE,           seq_getShuffleRaw());
-    } else if (fps_dumpIdx == 272) {
+    } else if (fps_dumpIdx == 266) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SET_QUANT,         seq_getQuantisation());
-    } else if (fps_dumpIdx <= 279) {
-        /* MIDI channels: indices 273-279 → tracks 0-6 */
-        uint8_t t  = (uint8_t)(fps_dumpIdx - 273);
+    } else if (fps_dumpIdx <= 273) {
+        /* MIDI channels: indices 267-273 → tracks 0-6 */
+        uint8_t t  = (uint8_t)(fps_dumpIdx - 267);
         fps_sendSysEx(FPS_MIDI_CHAN, t, midi_MidiChannels[t]);
-    } else if (fps_dumpIdx <= 286) {
-        /* MIDI notes: indices 280-286 → tracks 0-6 */
-        uint8_t t = (uint8_t)(fps_dumpIdx - 280);
+    } else if (fps_dumpIdx <= 280) {
+        /* MIDI notes: indices 274-280 → tracks 0-6 */
+        uint8_t t = (uint8_t)(fps_dumpIdx - 274);
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRACK_NOTE1 + t, midi_NoteOverride[t]);
-    } else if (fps_dumpIdx <= 293) {
-        /* Track lengths: indices 287-293 → tracks 0-6 */
-        uint8_t t = (uint8_t)(fps_dumpIdx - 287);
+    } else if (fps_dumpIdx <= 287) {
+        /* Track lengths: indices 281-287 → tracks 0-6 */
+        uint8_t t = (uint8_t)(fps_dumpIdx - 281);
         fps_sendSysEx(FPS_TRACK_LEN, t, seq_getTrackLength(t));
-    } else if (fps_dumpIdx <= 321) {
-        /* Euclidean params: indices 294-321 → 7 tracks × 4 params (group by track) */
-        uint8_t i         = (uint8_t)(fps_dumpIdx - 294);
+    } else if (fps_dumpIdx <= 315) {
+        /* Euclidean params: indices 288-315 → 7 tracks × 4 params (group by track) */
+        uint8_t i         = (uint8_t)(fps_dumpIdx - 288);
         uint8_t trackNr   = i >> 2;   /* 0-6 */
         uint8_t paramType = i & 0x03; /* 0=length 1=steps 2=rotation 3=substep_rotation */
         uint8_t val;
@@ -379,58 +368,58 @@ state_dump:
             default: val = euklid_getSubStepRotation(trackNr);  break;
         }
         fps_sendSysEx(FPS_EUKLID_STATE, (uint8_t)((paramType << 3) | trackNr), val);
-    } else if (fps_dumpIdx <= 328) {
-        /* Track scale: indices 322-328 → tracks 0-6 */
-        uint8_t t = (uint8_t)(fps_dumpIdx - 322);
+    } else if (fps_dumpIdx <= 322) {
+        /* Track scale: indices 316-322 → tracks 0-6 */
+        uint8_t t = (uint8_t)(fps_dumpIdx - 316);
         fps_sendSysEx(FPS_TRACK_PARAM_STATE, (uint8_t)((0 << 3) | t), seq_getTrackScale(t));
-    } else if (fps_dumpIdx <= 335) {
-        /* Track rotation: indices 329-335 → tracks 0-6 */
-        uint8_t t = (uint8_t)(fps_dumpIdx - 329);
+    } else if (fps_dumpIdx <= 329) {
+        /* Track rotation: indices 323-329 → tracks 0-6 */
+        uint8_t t = (uint8_t)(fps_dumpIdx - 323);
         fps_sendSysEx(FPS_TRACK_PARAM_STATE, (uint8_t)((1 << 3) | t), seq_getTrackRotation(t));
-    } else if (fps_dumpIdx <= 342) {
-        /* Transpose amount: indices 336-342 → tracks 0-6 */
-        uint8_t t = (uint8_t)(fps_dumpIdx - 336);
+    } else if (fps_dumpIdx <= 336) {
+        /* Transpose amount: indices 330-336 → tracks 0-6 */
+        uint8_t t = (uint8_t)(fps_dumpIdx - 330);
         fps_sendSysEx(FPS_TRACK_PARAM_STATE, (uint8_t)((2 << 3) | t), seq_transpose_voiceAmount[t]);
-    } else if (fps_dumpIdx == 343) {
+    } else if (fps_dumpIdx == 337) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_TRANSPOSE_ON_OFF, seq_transposeOnOff);
-    } else if (fps_dumpIdx == 344) {
+    } else if (fps_dumpIdx == 338) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_ROLL_RATE, seq_rollRate);
-    } else if (fps_dumpIdx == 345) {
+    } else if (fps_dumpIdx == 339) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_ROLL_NOTE, seq_rollNote);
-    } else if (fps_dumpIdx == 346) {
+    } else if (fps_dumpIdx == 340) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_ROLL_VELOCITY, seq_rollVelocity);
-    } else if (fps_dumpIdx == 347) {
+    } else if (fps_dumpIdx == 341) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_ROLL_MODE, seq_rollMode);
-    } else if (fps_dumpIdx == 348) {
+    } else if (fps_dumpIdx == 342) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_ROLL_MODE,
                       seq_skipFirstRoll ? ROLL_MODE_FIRST_OFF : ROLL_MODE_FIRST_ON);
-    } else if (fps_dumpIdx == 349) {
+    } else if (fps_dumpIdx == 343) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SET_LOOP, seq_loopLength);
-    } else if (fps_dumpIdx == 350) {
+    } else if (fps_dumpIdx == 344) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SET_PAT_BEAT,
                       seq_patternSet.seq_patternSettings[frontParser_shownPattern].changeBar);
-    } else if (fps_dumpIdx == 351) {
+    } else if (fps_dumpIdx == 345) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SET_PAT_NEXT,
                       seq_patternSet.seq_patternSettings[frontParser_shownPattern].nextPattern);
-    } else if (fps_dumpIdx == 352) {
+    } else if (fps_dumpIdx == 346) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_POSX,
                       (uint8_t)((somGenerator.x + 1.f) * 63.f));
-    } else if (fps_dumpIdx == 353) {
+    } else if (fps_dumpIdx == 347) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_POSY,
                       (uint8_t)((somGenerator.y + 1.f) * 63.f));
-    } else if (fps_dumpIdx == 354) {
+    } else if (fps_dumpIdx == 348) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_FLUX,
                       (uint8_t)(somGenerator.flux * 127.f));
-    } else if (fps_dumpIdx <= 361) {
-        uint8_t t = (uint8_t)(fps_dumpIdx - 355);
+    } else if (fps_dumpIdx <= 355) {
+        uint8_t t = (uint8_t)(fps_dumpIdx - 349);
         fps_sendSysEx(FPS_SOM_FREQ, t, somGenerator.frequency[t] / 2);
-    } else if (fps_dumpIdx <= 366) {
-        uint8_t i = (uint8_t)(fps_dumpIdx - 362);
+    } else if (fps_dumpIdx <= 360) {
+        uint8_t i = (uint8_t)(fps_dumpIdx - 356);
         fps_sendSysEx(FPS_GLOB_CC, (uint8_t)(i + 1), fps_globCache[i]);
-    } else if (fps_dumpIdx == 367) {
+    } else if (fps_dumpIdx == 361) {
         fps_sendSysEx(FPS_SEQ_CC, FRONT_SEQ_SOM_MODE_ON_OFF, seq_SomModeActive);
     } else {
-        /* fps_dumpIdx == 368: all state sent, signal done */
+        /* fps_dumpIdx == 362: all state sent, signal done */
         fps_sendSysEx(FPS_STATE_DUMP, 0, 0);
         fps_dumpIdx = 0;
         return;

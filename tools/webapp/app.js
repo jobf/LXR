@@ -147,6 +147,11 @@ midi.onLfoTarget = (lfoNr, dest) => {
     if (targetSel) targetSel.value = dest;
 };
 
+midi.onVeloTarget = (voiceNr, dest) => {
+    const sel = selects[149 + voiceNr];
+    if (sel) sel.value = dest;
+};
+
 midi.onSeqCC = (subCmd, d2) => {
     // Roll mode (0x42): values >= ROLL_MODE_FIRST_ON (5) encode the skip-first flag, not the mode
     if (subCmd === 0x42 && d2 >= 5) {
