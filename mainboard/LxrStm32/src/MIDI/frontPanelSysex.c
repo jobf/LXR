@@ -306,17 +306,19 @@ state_dump:
     if (fps_dumpIdx <= 127) {
         fps_sendSysEx(FPS_CC,
                       (uint8_t)(fps_dumpIdx - 1),
-                      midiParser_originalCcValues[fps_dumpIdx]);
+                      seq_normalKitState.frontPanelParams[fps_dumpIdx - 1]);
     } else if (fps_dumpIdx <= 254) {
-        uint8_t val = midiParser_originalCcValues[fps_dumpIdx];
         if (fps_dumpIdx >= 149 && fps_dumpIdx <= 154) {
-            uint8_t n = (uint8_t)(fps_dumpIdx - 149);
-            fps_sendSysEx(FPS_VELO_TARGET, (n << 1) | ((val >> 7) & 0x01), val & 0x7F);
+            uint8_t n      = (uint8_t)(fps_dumpIdx - 149);
+            uint16_t dest  = seq_normalKitState.frontPanelAutomationTargets.velocityDestination[n];
+            fps_sendSysEx(FPS_VELO_TARGET, (n << 1) | ((dest >> 7) & 0x01), (uint8_t)(dest & 0x7F));
         } else if (fps_dumpIdx >= 167 && fps_dumpIdx <= 172) {
-            uint8_t n = (uint8_t)(fps_dumpIdx - 167);
-            fps_sendSysEx(FPS_LFO_TARGET, (n << 1) | ((val >> 7) & 0x01), val & 0x7F);
+            uint8_t n      = (uint8_t)(fps_dumpIdx - 167);
+            uint16_t dest  = seq_normalKitState.frontPanelAutomationTargets.lfoDestination[n];
+            fps_sendSysEx(FPS_LFO_TARGET, (n << 1) | ((dest >> 7) & 0x01), (uint8_t)(dest & 0x7F));
         } else {
-            fps_sendSysEx(FPS_CC2, (uint8_t)(fps_dumpIdx - 128), val);
+            fps_sendSysEx(FPS_CC2, (uint8_t)(fps_dumpIdx - 128),
+                          seq_normalKitState.frontPanelParams[fps_dumpIdx]);
         }
     } else if (fps_dumpIdx == 255) {
         uint16_t bpm = seq_getBpm();
