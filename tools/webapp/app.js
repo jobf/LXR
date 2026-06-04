@@ -139,7 +139,8 @@ midi.onLfoTarget = (lfoNr, dest) => {
     if (voiceSel) voiceSel.value = voiceNr > 0 ? voiceNr - 1 : 0;
 
     // Repopulate and set LFO Target select (params 167-172)
-    repopulateModTarget(lfoNr + 1, voiceNr);
+    // voiceNr=0 means dest is Off (no range match) — keep showing voice 1 options
+    repopulateModTarget(lfoNr + 1, voiceNr > 0 ? voiceNr : 1);
     const targetSel = selects[167 + lfoNr];
     if (targetSel) targetSel.value = dest;
 };
@@ -320,32 +321,27 @@ function buildParamSlider(paramNr, label, min = 0, max = 127, bipolar = false) {
     return el;
 }
 
-function buildSelect(paramNr, label, options) {
+function buildSelect(label, options, onChange) {
     const wrap = document.createElement('div');
     wrap.className = 'param';
-
     const lbl = document.createElement('span');
     lbl.className = 'param-label';
     lbl.textContent = label;
-
     const sel = document.createElement('select');
     sel.className = 'track-sel';
-    for (const { value, label: optLabel } of options) {
-        sel.appendChild(new Option(optLabel, value));
-    }
-
-    sel.addEventListener('change', () => {
-        const v = parseInt(sel.value, 10);
-        state[paramNr] = v;
-        midi.setParam(paramNr, v);
-    });
-
+    for (const { value, label: optLabel } of options) sel.appendChild(new Option(optLabel, value));
+    sel.addEventListener('change', () => onChange(parseInt(sel.value, 10)));
     wrap.appendChild(lbl);
     wrap.appendChild(sel);
-
-    selects[paramNr] = sel;
-    return wrap;
+    return { el: wrap, sel };
 }
+
+function buildParamSelect(paramNr, label, options) {
+    const { el, sel } = buildSelect(label, options, v => { state[paramNr] = v; paramSend(paramNr, v); });
+    selects[paramNr] = sel;
+    return el;
+}
+
 
 function modTargetOptions(voiceNr) {
     const opts = [{ value: 0, label: 'Off' }];
@@ -373,7 +369,7 @@ function repopulateModTarget(lfoNr, voiceNr) {
 }
 
 function buildModTargetSelect(paramNr, label, lfoNr, initialVoice) {
-    const el = buildSelect(paramNr, label, modTargetOptions(initialVoice));
+    const el = buildParamSelect(paramNr, label, modTargetOptions(initialVoice));
     modTargetSelects[lfoNr] = selects[paramNr];
     return el;
 }
@@ -415,9 +411,9 @@ function buildVoiceSection(voice) {
         for (const { n, label } of params) {
             const p = PARAMS[n];
             if (p.type === 'enum') {
-                grid.appendChild(buildSelect(n, label, p.options));
+                grid.appendChild(buildParamSelect(n, label, p.options));
             } else if (p.type === 'veloTarget') {
-                grid.appendChild(buildSelect(n, label, modTargetOptions(p.voice)));
+                grid.appendChild(buildParamSelect(n, label, modTargetOptions(p.voice)));
             } else if (p.type === 'modTarget') {
                 grid.appendChild(buildModTargetSelect(n, label, p.lfoNr, p.voice));
             } else if (p.toggle) {
@@ -458,22 +454,9 @@ function buildSeqSlider(label, subCmd, min = 0, max = 127) {
 }
 
 function buildSeqSelect(label, options, onChange, subCmd = null) {
-    const wrap = document.createElement('div');
-    wrap.className = 'param';
-
-    const lbl = document.createElement('span');
-    lbl.className = 'param-label';
-    lbl.textContent = label;
-
-    const sel = document.createElement('select');
-    sel.className = 'track-sel';
-    for (const [text, val] of options) sel.appendChild(new Option(text, val));
-    sel.addEventListener('change', () => onChange(parseInt(sel.value, 10)));
-
-    wrap.appendChild(lbl);
-    wrap.appendChild(sel);
+    const { el, sel } = buildSelect(label, options, onChange);
     if (subCmd !== null) seqSelects[subCmd] = sel;
-    return wrap;
+    return el;
 }
 
 function buildParamToggle(paramNr, label) {
@@ -836,8 +819,8 @@ function buildGlobalSection() {
     const globalGrid = document.createElement('div');
     globalGrid.className = 'param-grid';
 
-    const PPQ_OPTIONS = [['1 PPQ', 0], ['4 PPQ', 1], ['8 PPQ', 2], ['16 PPQ', 3], ['32 PPQ', 4]];
-    const CHAN_OPTIONS = [['Off', 0], ...Array.from({length: 16}, (_, i) => [`Ch ${i+1}`, i+1])];
+    const PPQ_OPTIONS = [{label: '1 PPQ', value: 0}, {label: '4 PPQ', value: 1}, {label: '8 PPQ', value: 2}, {label: '16 PPQ', value: 3}, {label: '32 PPQ', value: 4}];
+    const CHAN_OPTIONS = [{label: 'Off', value: 0}, ...Array.from({length: 16}, (_, i) => ({label: `Ch ${i+1}`, value: i+1}))];
 
     globalGrid.appendChild(buildSeqSlider('MIDI Routing',    0x2f));
     globalGrid.appendChild(buildSeqSlider('MIDI TX Filter',  0x30));
