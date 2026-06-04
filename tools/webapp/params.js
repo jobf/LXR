@@ -189,8 +189,8 @@ const PARAMS = {
     57: { label: 'Velo Attack',      voice: 5, group: 'Envelope' },
     58: { label: 'Velo Decay',       voice: 5, group: 'Envelope' },
     59: { label: 'Velo Attack',      voice: 6, group: 'Envelope' },
-    60: { label: 'Velo D1 (Closed)', voice: 6, group: 'Envelope' },
-    61: { label: 'Velo D2 (Open)',   voice: 6, group: 'Envelope' },
+    60: { label: 'Velo D1 (Open)', voice: 6, group: 'Envelope' },
+    61: { label: 'Velo D2 (Close)',   voice: 6, group: 'Envelope' },
 
     62: { label: 'Slope',        voice: 1, group: 'Envelope' },
     63: { label: 'Slope',        voice: 2, group: 'Envelope' },
