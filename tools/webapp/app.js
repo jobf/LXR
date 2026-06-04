@@ -84,6 +84,8 @@ const pending = {};
 function paramSend(paramNr, value) {
     if (paramNr >= 167 && paramNr <= 172) {
         midi.setLfoTarget(paramNr - 167, value);
+    } else if (paramNr >= 149 && paramNr <= 154) {
+        midi.setVeloTarget(paramNr - 149, value);
     } else {
         midi.setParam(paramNr, value);
     }
@@ -354,6 +356,7 @@ function modTargetOptions(voiceNr) {
     }
     return opts;
 }
+
 
 function repopulateModTarget(lfoNr, voiceNr) {
     const sel = modTargetSelects[lfoNr];

@@ -6,6 +6,7 @@ const FPS_CC2       = 0x02;
 const FPS_SEQ_CC    = 0x03;
 const FPS_SET_BPM   = 0x04;
 const FPS_LFO_TARGET    = 0x05;
+const FPS_VELO_TARGET   = 0x06;
 const FPS_TRACK_LEN     = 0x10;
 const FPS_MIDI_CHAN      = 0x11;
 const FPS_STEP_ON          = 0x12;
@@ -125,10 +126,17 @@ class FPSMidi {
         }
     }
 
-    // lfoNr is 0-based (0=LFO1..5=LFO6), dest is the global modTarget destination index.
+    // lfoNr is 0-based (0=LFO1..5=LFO6), dest is the global modTarget paramNr.
     setLfoTarget(lfoNr, dest) {
         this._send(FPS_LFO_TARGET,
                    ((lfoNr & 0x3F) << 1) | ((dest >> 7) & 0x01),
+                   dest & 0x7F);
+    }
+
+    // voiceNr is 0-based (0-5), dest is the modTarget paramNr.
+    setVeloTarget(voiceNr, dest) {
+        this._send(FPS_VELO_TARGET,
+                   ((voiceNr & 0x3F) << 1) | ((dest >> 7) & 0x01),
                    dest & 0x7F);
     }
 

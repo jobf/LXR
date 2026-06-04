@@ -226,6 +226,7 @@ void frontParser_uncacheVoice(uint8_t voice)
    }
    if(midi_midiVeloCacheAvailable[voice])
    {
+      midiParser_originalCcValues[149 + voice] = midi_midiVeloCache[voice];
       modNode_setDestination(&velocityModulators[voice], midi_midiVeloCache[voice]);
       //midi_midiVeloCacheAvailable[voice]=0;
    }
@@ -1016,10 +1017,11 @@ static void frontParser_handleMidiMessage()
             if(seq_voicesLoading&(0x01<<(velModNr)))
             {
                midi_midiVeloCache[velModNr]=value;
-               midi_midiLfoCacheAvailable[velModNr]=1;
+               midi_midiVeloCacheAvailable[velModNr]=1;
             }
             else
             {
+               midiParser_originalCcValues[149 + velModNr] = value;
                modNode_setDestination(&velocityModulators[velModNr], value);
             }
          }
