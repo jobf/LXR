@@ -1424,6 +1424,7 @@ function buildSomSection() {
 
     const globalGrid = document.createElement('div');
     globalGrid.className = 'param-grid';
+    globalGrid.appendChild(buildSeqToggle('SOM Mode', 0x4a));
     globalGrid.appendChild(buildSeqSlider('X',    0x29));
     globalGrid.appendChild(buildSeqSlider('Y',    0x2a));
     globalGrid.appendChild(buildSeqSlider('Flux', 0x2b));
