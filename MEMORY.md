@@ -1,50 +1,424 @@
-# LXR Project Memory (Session 001)
-hey fucko
-Last updated: 2026-05-21
+# LXR -bc- Enhanced Firmware — Project Context
 
-## Project Identity
-- Project: Sonic Potions LXR drum synth firmware fork (`LXR -bc- Enhanced Firmware`).
-- Hardware architecture: dual MCU.
-- Front panel MCU: ATmega644 (`front/LxrAvr`) handles UI, LCD, buttons, encoders, SD.
-- Main audio MCU: STM32F407 (`mainboard/LxrStm32`) handles DSP, sequencer, MIDI, USB.
+This file is the working memory for Codex/Claude Code/LLM Agent sessions on this project.
+Read it fully at the start of every session before touching any code.
+Update it whenever something is confirmed, fixed, or decided.
 
-## Repository Map
-- `README.md`: original build and toolchain notes.
-- `mainboard/LxrStm32/`: STM32 firmware (audio/sequencer/MIDI/USB).
-- `front/LxrAvr/`: AVR firmware (UI + SD + front protocol).
-- `tools/FirmwareImageBuilder/`: combines MCU binaries into final firmware image.
-- `knowledge_files/hardware_archive/`: hardware and setup audits for both MCUs.
-- `knowledge_files/log_archive/000_SESSION_INDEX.md`: session index template/log.
+---
 
-## Build Workflow
-- Clean: `make clean`
-- Build full firmware image: `make firmware`
-- Outputs:
-- `mainboard/LxrStm32/LxrStm32.bin`
-- `front/LxrAvr/LxrAvr.bin`
-- `firmware image/FIRMWARE.BIN`
+## Quick Start
 
-## Toolchain Expectations
-- Original docs target older GCC toolchains (ARM GCC 4.8 era + avr-gcc).
-- Current observed build log uses ARM GCC 14.2.1 (`ArmGNUToolchain/14.2.rel1`).
-- Main compatibility risk: legacy C patterns in headers and `inline` usage that were tolerated by old compilers but fail on newer defaults.
+```bash
+# Repository root (confirmed)
+cd /Users/bc/LXR01/LXR-current/LXR-custom-develop-patload-envmod
 
-## Session 001 Build Findings
-- Original fatal linker failures were in STM32 build (see `err.txt`):
-- Multiple definition symbols (`voiceStatus`, `ParamEnums`, `Param2Enums`, SD globals).
-- Undefined references to functions declared/defined as `inline` (`bufferTool_*`, `GetRngValue`).
-- Session 001 applied source fixes and STM32 now links successfully (`LxrStm32.bin` produced).
-- Current remaining blocker for full `make firmware`: AVR toolchain is missing (`avr-gcc: command not found`).
-- Detailed analysis and patch strategy captured in `BUILD_AUDIT.md`.
+# Build
+make clean
+make firmware
 
-## Hardware/Protocol Notes To Keep In Mind
-- STM32<->AVR UART protocol runs at 500000 baud and is central to UI + preset transfer.
-- Knowledge audit flags protocol robustness risks (silent FIFO overflow and blocking ACK waits) in `knowledge_files/hardware_archive/ATMEGA_STM32F4_COMMS_AUDIT.md`.
-- These comms concerns are separate from the current compile breakage, but matter for future stability work.
+# Build outputs
+# - mainboard/LxrStm32/LxrStm32.bin
+# - front/LxrAvr/LxrAvr.bin
+# - firmware image/FIRMWARE.BIN
+```
 
-## Recommended Next Session Starting Point
-1. Apply the concrete source fixes listed in `BUILD_AUDIT.md`.
-2. Install/configure AVR toolchain so `avr-gcc` is available in PATH (or set `AVR_TOOLKIT_ROOT`).
-3. Rebuild with `make clean && make firmware`.
-4. Capture remaining warnings and decide what to treat as technical debt vs required fixes.
-5. Append session outcome to `knowledge_files/log_archive/000_SESSION_INDEX.md`.
+**Current working source**: repository root, branch `custom-develop-patload-envmod`.
+
+**Session 001 close status**: full top-level build succeeds in this repo with `make clean && make firmware` (warnings remain, no fatal errors).
+
+**Current status after Session 003 closeout (2026-06-03)**: standard morph operation has been moved fully onto STM and was hardware-verified by the user. STM owns global/per-voice morph state, one-parameter-per-main-loop interpolation, live DSP morph application, and LFO/velocity modulation of per-voice morph. The normal/temporary pattern and parameter exchange is now broken after the morph move; Session 004 should focus on fixing temp cache loading/exchange without restoring AVR live morph or per-parameter validity flags.
+
+Canonical current WIP docs:
+- `knowledge_files/log_archive/003_SESSION_HANDOFF_LOG.md`
+- `knowledge_files/session_in_flight/TEMP_CACHE_LOAD-IN_FLIGHT-POST_MORPH_MOVE.md`
+- `knowledge_files/session_in_flight/COMMS_FLOW_AUDIT-IN_FLIGHT-POST_MORPH_MOVE.md`
+
+These older in-flight audits are stale after Session 003 and should not be treated as current:
+- `knowledge_files/session_in_flight/AUDIT_MORPH_MOVE.md`
+- `knowledge_files/session_in_flight/TMP_VARS_AUDIT.md`
+- `knowledge_files/session_in_flight/PRF_ALL_LOAD_FIX_AUDIT-IN_FLIGHT.md`
+- `knowledge_files/session_in_flight/COMMS_FLOW_AUDIT-IN_FLIGHT.md`
+
+The two pre-morph load/comms audits were expanded on 2026-05-29 from source diffs:
+- `knowledge_files/session_in_flight/COMMS_FLOW_AUDIT-IN_FLIGHT.md`: compares `LXR-9120ea7620f1a9a4a924f029cdaf3ae71df303fd/front|mainboard` against `LXR-custom-develop-patload-envmod-90d3f08/front|mainboard`.
+- `knowledge_files/session_in_flight/PRF_ALL_LOAD_FIX_AUDIT-IN_FLIGHT.md`: compares `LXR-custom-develop-patload-envmod-90d3f08/front|mainboard` against the current `front|mainboard`.
+
+User-referenced checkpoints:
+- Commit `90d3f08` is the checkpoint where `.ALL` and `.PRF` load their parameters correctly provided there is no morph automation and background loading into the temp slot is turned off for `.PRF`.
+- Session 003 final code is the checkpoint where standard STM-owned morph sounds correct, but normal/temp parameter exchange is broken.
+
+---
+
+## Repository Layout
+
+```text
+/Users/bc/LXR01/LXR-current/LXR-custom-develop-patload-envmod
+├── .git/
+├── BUILD_AUDIT.md
+├── Changelog.txt
+├── LICENSE.txt
+├── MEMORY.md
+├── MEMORY_example.md
+├── Makefile
+├── README.md
+├── Readme - firmware additions to v.36.txt
+├── firmware image/
+│   └── FIRMWARE.BIN
+├── front/
+│   ├── LxrAvr/
+│   │   ├── Hardware/
+│   │   │   └── SD/
+│   │   ├── IO/
+│   │   ├── Menu/
+│   │   ├── Preset/
+│   │   ├── build/
+│   │   ├── Makefile
+│   │   ├── LxrAvr.bin
+│   │   ├── LxrAvr.map
+│   │   └── README.md
+│   └── LxrAvr_bootloader/
+│       ├── Bootloader/
+│       ├── default/
+│       ├── elmChan/
+│       ├── lcd/
+│       ├── README.md
+│       ├── SD_main.c
+│       ├── SD_routines.c
+│       ├── SPI_routines.c
+│       ├── UART_routines.c
+│       └── userInterface.c
+├── knowledge_files/
+│   ├── SESSION_HANDOFF_TEMPLATE.md
+│   ├── hardware_archive/
+│   │   ├── front/
+│   │   ├── main/
+│   │   └── ATMEGA_STM32F4_COMMS_AUDIT.md
+│   └── log_archive/
+│       ├── 000_SESSION_INDEX.md
+│       └── 001_SESSION_HANDOFF_LOG.md
+├── linux_build_guide.txt
+├── lxr-midi-assign.txt
+├── mainboard/
+│   ├── LxrStm32/
+│   │   ├── Libraries/
+│   │   │   ├── CMSIS/
+│   │   │   │   └── Include/
+│   │   │   ├── Device/
+│   │   │   │   └── STM32F4xx/
+│   │   │   │       └── Include/
+│   │   │   ├── STM32F4xx_StdPeriph_Driver/
+│   │   │   │   ├── inc/
+│   │   │   │   └── src/
+│   │   │   ├── STM32_USB_Device_Library/
+│   │   │   │   └── Core/
+│   │   │   │       ├── inc/
+│   │   │   │       └── src/
+│   │   │   └── STM32_USB_OTG_Driver/
+│   │   │       ├── inc/
+│   │   │       └── src/
+│   │   ├── build/
+│   │   ├── src/
+│   │   │   ├── AudioCodecManager/
+│   │   │   ├── DSPAudio/
+│   │   │   ├── Hardware/
+│   │   │   │   ├── SD_FAT/
+│   │   │   │   └── USB/
+│   │   │   ├── MIDI/
+│   │   │   ├── SampleRom/
+│   │   │   └── Sequencer/
+│   │   ├── Makefile
+│   │   ├── LxrStm32.bin
+│   │   └── stm32_flash.ld
+│   └── LxrStm32_bootloader/
+│       ├── Libraries/
+│       │   ├── CMSIS/
+│       │   │   └── Include/
+│       │   ├── Device/
+│       │   │   └── STM32F4xx/
+│       │   │       └── Include/
+│       │   ├── STM32F4-Discovery/
+│       │   └── STM32F4xx_StdPeriph_Driver/
+│       │       ├── inc/
+│       │       └── src/
+│       ├── Release/
+│       │   ├── Libraries/
+│       │   │   ├── STM32F4-Discovery/
+│       │   │   └── STM32F4xx_StdPeriph_Driver/
+│       │   │       └── src/
+│       │   └── src/
+│       ├── src/
+│       └── stm32_flash.ld
+├── mod_targ_lineup.xls
+├── requirements.txt
+└── tools/
+    ├── FirmwareImageBuilder/
+    │   ├── FirmwareImageBuilder/
+    │   ├── Release/
+    │   ├── Makefile
+    │   └── FirmwareImageBuilder.sln
+    └── bin/
+        ├── FirmwareImageBuilder
+        ├── FirmwareImageBuilder.exe
+        └── makeFirmware.bat
+```
+
+### Where to look for things
+
+| Question | File |
+|----------|------|
+| Which session introduced a fix? | `knowledge_files/log_archive/000_SESSION_INDEX.md` |
+| Full details of a fix or decision? | `knowledge_files/log_archive/00x_SESSION_HANDOFF_LOG.md` |
+| Confirmed hardware/protocol notes? | `knowledge_files/hardware_archive/` |
+| Current known issues and reminders? | `MEMORY.md` |
+| Session 001 build triage details | `BUILD_AUDIT.md` |
+| Session 003 STM morph move details | `knowledge_files/log_archive/003_SESSION_HANDOFF_LOG.md` |
+| Current temp-cache/load audit after morph move | `knowledge_files/session_in_flight/TEMP_CACHE_LOAD-IN_FLIGHT-POST_MORPH_MOVE.md` |
+| Current comms/flow checkpoint after morph move | `knowledge_files/session_in_flight/COMMS_FLOW_AUDIT-IN_FLIGHT-POST_MORPH_MOVE.md` |
+
+---
+
+## Project Goal
+
+- Maintain and extend the LXR firmware while preserving reliable dual-MCU operation (ATmega front panel + STM32 audio engine).
+- Keep build reproducible with current toolchains (`arm-none-eabi-gcc`, `avr-gcc`) and preserve firmware image output flow.
+- This folder is the repository/codebase.
+- Only session logs under `knowledge_files/log_archive/` should be changed inside `knowledge_files/` unless a session explicitly requires otherwise.
+- Some reference files formerly at repo root were moved under `knowledge_files/reference_material/` during Session 002 cleanup (`Changelog.txt`, `Readme - firmware additions to v.36.txt`, `linux_build_guide.txt`, `lxr-midi-assign.txt`, `mod_targ_lineup.xls`).
+- Root files `P000.ALL`, `P000.PRF`, `P005.PRF`, and `P000.SND` are temporary test files and are expected to be removed later.
+
+## General Process Reminders
+
+- Always verify the local working repository directory before writing code.
+- Validate error logs against the exact local source snapshot before patching.
+- Prefer source-level compatibility fixes over compiler-flag masking.
+- Blocking for 1ms anywhere in the main loop or any ISR at priority <= 4 is unacceptable.
+
+---
+
+## Hardware
+
+### MCU: <add details>
+
+- Main audio/control MCU: STM32F407 (`mainboard/LxrStm32`).
+- Front-panel/UI MCU: ATmega644 (`front/LxrAvr`).
+- Inter-MCU link: UART-based protocol at 500000 baud.
+- Front panel handles LCD, encoders, buttons, LEDs, SD card preset I/O; STM32 handles DSP/sequencer/MIDI/USB.
+
+### Flash Sector Layout (single-bank, confirmed via memtest)
+
+| Sector | Range | Size | Use |
+|--------|-------|------|-----|
+| <to add later> | <to add later> | <to add later> | <to add later> |
+
+### Confirmed GPIO
+
+| Peripheral | Pins | Notes |
+|-----------|------|-------|
+| STM32 <-> AVR UART | <to add from hardware audit/code grep> | Known to run 500000 baud in current firmware |
+| OUT jack detect mapping | PD6/PD7/PB4/PB6 | Carried forward from prior notes; re-validate in this branch if touched |
+
+### IRQ Assignments
+
+| IRQ | Priority | Handler | Function |
+|-----|----------|---------|----------|
+| <to add later> | <to add later> | <to add later> | <to add later> |
+
+---
+
+## Audio Pipeline <add later>
+
+**Main loop pattern:**
+```c
+/* TODO: capture from mainboard/LxrStm32/src/main.c in a dedicated audit session */
+```
+
+**OUTPUT_DMA_SIZE = xx** <to be audited later>
+
+**DSP render must remain in the main loop.**
+
+---
+
+## SD Card Architecture
+
+Current high-level architecture (from source tree):
+- STM32 side: `mainboard/LxrStm32/src/Hardware/SD_FAT/`
+- AVR side: `front/LxrAvr/Hardware/SD/`
+- Shared FAT-style flow with board-local SPI/SD routines.
+
+**Architecture:**
+```text
+ATmega644 UI/Preset manager <-> SD (front/LxrAvr/Hardware/SD)
+STM32 sample/preset-related storage services <-> SD_FAT (mainboard/LxrStm32/src/Hardware/SD_FAT)
+```
+
+**Key design points:**
+- `startBlock`, `totalBlocks`, `SDHC_flag`, `cardType` are global SD state symbols and must remain single-defined (`extern` in headers, one C definition).
+- SD layers are build-critical on both MCUs; header ownership mistakes cause cross-TU link failures.
+
+**ISR migration path** <to be audited>
+
+**Approaches confirmed wrong** (do not retry):
+- Defining SD state globals directly in headers included by multiple C files.
+
+---
+
+## Sample Flash Loading
+
+<to audit another session>
+
+Sample flash map:
+
+| Region | Range |
+|--------|-------|
+| <to be completed> | <to be completed> |
+
+---
+
+## Encoder
+
+- Session 002 encoder work completed successfully. See `knowledge_files/session_in_flight/ENCODER_AUDIT-COMPLETE.md` and `knowledge_files/log_archive/002_SESSION_HANDOFF_LOG.md`.
+- Timer/resource details and implementation notes are in the completed audit.
+
+---
+
+## Display / Menu
+
+- **LCD queue**: <to audit>
+- **Knob repaint**: <to audit>
+
+---
+
+## DSP / RNG Rules
+
+- **Compiler**: modern GCC toolchains expose legacy `inline` linkage pitfalls.
+- **FPU**: STM32F4 hardware FPU present; exact compile flag set should be captured in a later dedicated toolchain audit.
+- **VLAs**: <to audit usage policy>
+- `bufferTool_*` and `GetRngValue` must keep consistent declaration/definition linkage across headers and C files.
+- `freq2PhaseIncr` currently uses `static inline` in header in this branch.
+
+---
+
+## Boot / Init Order (do not reorder)
+
+```c
+/* TODO: capture explicit init order from mainboard/LxrStm32/src/main.c */
+```
+
+### Sequencer / PATGEN Reminders
+
+- <to add>
+
+### MIDI / Clock Reminders
+
+- Inter-MCU UART protocol uses MIDI-like status/data framing and sysex-like bulk transfer behavior.
+- Communications audit warns about silent FIFO overflow and blocking ACK wait patterns; review `knowledge_files/hardware_archive/ATMEGA_STM32F4_COMMS_AUDIT.md` before touching parser/transport logic.
+- Current post-morph flow-control checkpoint details are in `knowledge_files/session_in_flight/COMMS_FLOW_AUDIT-IN_FLIGHT-POST_MORPH_MOVE.md`. Implemented checkpoint behavior includes acknowledged load sessions, STM32 quiet mode, and credit-metered globals/voice/meta bursts. Old SysEx/callback waits still need timeout recovery in a later pass.
+- If build errors reference functions/line numbers missing in local files, treat as snapshot mismatch and confirm active repository first.
+
+---
+
+### Morph / Endless-Pot Reminders
+
+- Standard morph operation is STM-owned after Session 003.
+- AVR/front panel still owns menu display, file I/O, and endpoint bytes, but must not compute or stream standard live morph.
+- Raw endpoint parameter storage uses AVR/menu indices on both MCUs. Low `+1` is only for sending an ordinary low live CC to `midiParser_ccHandler(...)`.
+- Global morph writes all six STM per-voice morph amounts; actual interpolation uses per-voice morph amounts.
+- Per-voice morph may come from global morph, MIDI, step automation, or LFO/velocity modulation destinations.
+- LFO/velocity modulation of `PAR_MORPH_*` should modulate live DSP between the stored interpolation baseline and the morph endpoint; it must not overwrite `interpolatedParams[]`.
+- `seq_serviceMorphInterpolation()` runs one parameter per STM main-loop pass and is the only intended writer of `interpolatedParams[]`.
+- Automation selector parameters, morph amount parameters, and LFO target voice selector parameters are carved out of ordinary interpolation and return kit/front endpoint values.
+
+---
+
+## Known Issues / Technical Debt
+
+### Resolved in Session xxx
+
+- **Session 001 resolved**:
+- Header-defined globals causing multiple definitions (`MidiMessages.h`, `MidiVoiceControl.h`, SD headers).
+- Legacy inline linkage breakage causing undefined references (`BufferTools`, `GetRngValue`).
+- Full build now completes to `firmware image/FIRMWARE.BIN` in this repo.
+
+### High Priority
+
+- Current repository state is a post-morph temp-pattern/load WIP baseline.
+- Standard morph is STM-owned and hardware-verified for ordinary operation, including LFO target to voice morph.
+- Next phase: fix normal/temporary pattern and parameter exchange after the morph move using `knowledge_files/session_in_flight/TEMP_CACHE_LOAD-IN_FLIGHT-POST_MORPH_MOVE.md`.
+- SEQ16 temp pattern observation bodge remains in place.
+- Preserve STM morph invariants while fixing temp exchange: no AVR live morph fallback, no per-parameter valid arrays, no direct file/AVR writes into interpolation arrays.
+
+### Current Temp Pattern / `.PRF` WIP Reminders
+
+- SEQ16 is used as a SELECT button for `SEQ_TMP_PATTERN`.
+- Session 002 temp pattern select/play/copy/paste worked and was user-tested, but normal/temporary pattern and parameter exchange is currently broken after the Session 003 morph move.
+- AVR-to-STM endpoint dump (Opcodes 0x65/0x66) is implemented and captures `parameter_values`, `parameters2`, and all 16 mod targets.
+- STM-side `seq_normalKitState` and `seq_tmpKitState` are the source of truth for menu pushbacks.
+- STM-to-AVR parameter pushback on temp-pattern transitions uses a 5-phase handshake. Re-audit this handshake against the post-morph storage model before adding more fixes.
+- Endpoint storage uses raw AVR/menu parameter indices. Do not apply low `+1/-1` offsets to endpoint arrays or PRF restore opcodes.
+- Sound engine live morph path uses `interpolatedParams` after the STM worker writes it; menu pushback uses `frontPanelParams`.
+- File loads must target normal parameter storage and normal pattern storage only; they must never touch temporary parameter storage or temporary pattern data.
+- File loads must only write endpoint arrays, not interpolation arrays. Automation target sideband caches may be refreshed on file load, but parameter bytes still flow into endpoint storage only.
+- Sound parameter arrays are always valid from zero init. Do not reintroduce `frontPanelParamsValid[]`, `morphParamsValid[]`, or `interpolatedParamsValid[]`.
+- No extraneous LCD/debug writes should occur during copy/paste, temp/normal switching, endpoint restore, or file-load operations.
+- Do not make the temp pattern loadable/saveable unless explicitly requested.
+- The current `front`/`mainboard` diff contains PRF cache/state-machine work (`SEQ_PRF_CACHE_*`, live-pattern getters, pending counters). Treat it as WIP until reconciled with the post-morph temp-slot plan.
+- Current-only backup files `front/LxrAvr/config.h.bak`, `front/LxrAvr/encoder.c.bak`, and `front/LxrAvr/encoder.h.bak` exist in the diff and should not be committed as canonical code without an explicit decision.
+
+### Morph Move Completed In Session 003
+
+- Use exact terms: "morph parameter endpoint" and "morph automation target endpoint"; do not use ambiguous shorthand for these concepts.
+- Per-voice morph is never displayed or directly set in the AVR menu.
+- Per-voice morph value conversion: `0` is valid, `0-126` maps to `value * 2`, and `127` maps to exact full morph `255`.
+- STM-side morph interpolation/modulation is always serviced; pending morph work gets exactly one parameter interpolation per STM main-loop pass.
+- During normal/temp pattern changeover, receipt of AVR/front-panel global morph may be blocked, but STM-side morph interpolation/modulation must not be paused.
+- STM now has the AVR `modTargets[]` selector mapping needed to resolve interpolated automation destinations and apply voice morph modulation.
+- The live-apply cache is not a validity system. It only prevents repeated DSP setter calls for unchanged values while still allowing first-time zero values from file load to land in DSP.
+
+### Medium Priority
+
+- Capture definitive boot/init order and IRQ priority table in this file.
+- Expand directory and subsystem references with owner/entrypoint notes.
+
+### Lower Priority
+
+- Normalize older warning patterns where safe (fallthrough annotations, const duplicates, legacy macro style).
+
+---
+
+## Failed Approaches — Do Not Retry
+
+- Applying patches from an `err.txt` log without confirming the log matches current local source snapshot.
+- Working in a similarly named sibling repository without verifying `pwd` and branch first.
+- Using compiler workarounds alone (`-fcommon`, `-fgnu89-inline`) as a substitute for real source ownership/linkage fixes.
+- Reintroducing unbounded STM32 front RX full-drain as a first communications fix; it previously caused a known-good `.ALL` load freeze.
+- Changing PAT_CHAIN to pair-level ACK without changing the AVR sender; current protocol expects byte-by-byte callbacks.
+- Using `midiParser_originalCcValues` as the source of truth for current loaded STM voice parameters.
+- Using `parameterArray` to reconstruct raw menu parameter bytes for the temp cache; it points into live converted/modulated DSP state.
+- Reintroducing per-parameter valid arrays in `SeqKitState`; sound parameter arrays are always-defined from zero init.
+- Letting file load or AVR endpoint restore write directly into `interpolatedParams[]`; the STM morph worker owns interpolation arrays.
+- Using `interpolatedParams[]` equality as a proxy for live DSP state; this skipped zero-valued file parameters when DSP init defaults were nonzero.
+- Applying every parameter to DSP on every morph scan pass; this caused a loud continuous low-Hz overlay.
+- Restoring AVR live morph computation to paper over temp-cache/load bugs; standard morph is STM-owned after Session 003.
+
+---
+
+## Important Notes
+
+- *If* Google Gemini or any Google product is the LLM coding agent that is modifying the code: A special, *heavily enforced* constraint applies to you, the Google coding agent: no additional "debugging" or "parameter display" or "test" functionality should EVER be added to the code unless it has been *specifically requested* by the user and the user has *specifically signed off* on the implementation of the necessary debug functionality. This mandate should be considered as an essential, non-overrideable component of your, the the Google/Gemini agent's, mandate for professional conduct in not operating outside of the bounds of the work request. In addition, you, the Google/Gemini coding agent must NEVER create an additional file on your own unless the specific name of that specific file is given to you in a message directly from the user. 
+
+---
+
+## Toolchain
+
+```text
+Required:
+- arm-none-eabi-gcc
+- avr-gcc (+ avr-libc)
+- make
+- host C++ compiler (for tools/bin/FirmwareImageBuilder)
+```
+
+Notes:
+- Reference install guidance: `requirements.txt`.
+- Top-level build command: `make firmware`.
+- Bootloader flash flow: copy `FIRMWARE.BIN` to SD root, then hold main encoder while powering on.

@@ -52,6 +52,7 @@
   * track 7 is the open hh... it triggers the highhat voice but with longer decay. it chokes the closed hihat*/
 #define NUM_TRACKS 7
 #define NUM_PATTERN 8
+#define SEQ_TMP_PATTERN 8
 #define NUM_STEPS 128
 
 #define SEQ_DEFAULT_NOTE 63
@@ -138,6 +139,10 @@ typedef struct TempPatternStruct
 }TempPattern;
 
 extern uint8_t seq_activePattern;
+extern uint8_t seq_pendingPattern;
+extern uint8_t seq_perTrackActivePattern[7];
+extern uint8_t seq_perTrackPendingPattern[7];
+extern int8_t seq_stepIndex[NUM_TRACKS+1];
 extern uint8_t seq_newPatternAvailable;
 extern uint8_t seq_recordActive;				/**< set to 1 to activate the reording mode*/
 
@@ -147,6 +152,9 @@ extern TempPattern seq_tmpPattern;
 
 extern uint8_t seq_transpose_voiceAmount[7];
 extern uint8_t seq_transposeOnOff;
+
+extern volatile uint8_t seq_tmpKitHandshakeReady;
+extern volatile uint8_t seq_tmpKitHandshakeAck;
 
 extern uint8_t seq_selectedStep;
 
@@ -170,6 +178,7 @@ extern uint8_t seq_SomModeActive;
 
 extern uint8_t seq_vMorphAmount[7];
 extern uint8_t seq_vMorphFlag;
+extern uint8_t seq_morphLoadDisabled;
 
 void sequencer_sendVMorph(uint8_t voiceArray, uint8_t morphAmount);
 //------------------------------------------------------------------------------
@@ -196,17 +205,86 @@ void seq_setLoop(uint8_t length);
 uint8_t seq_getTrackRotation(uint8_t trackNr);
 //------------------------------------------------------------------------------
 // void seq_activateTmpPattern();
+void seq_applyTmpPatternTo(uint8_t pattern);
+uint8_t seq_normalizePatternNumber(uint8_t pattern);
+Step* seq_getStepPtr(uint8_t pattern, uint8_t track, uint8_t step);
+LengthRotate* seq_getLengthRotatePtr(uint8_t pattern, uint8_t track);
+PatternSetting* seq_getPatternSettingPtr(uint8_t pattern);
+uint16_t seq_getMainSteps(uint8_t pattern, uint8_t track);
+#include "../MIDI/ParameterArray.h"
+
+typedef struct SeqKitAutomationTargetsStruct
+{
+   uint16_t lfoDestination[6];
+   uint16_t velocityDestination[6];
+   uint16_t macroDestination[4];
+   uint8_t lfoDestinationValid;
+   uint8_t velocityDestinationValid;
+   uint8_t macroDestinationValid;
+} SeqKitAutomationTargets;
+
+typedef struct SeqKitStateStruct
+{
+   /* Session 003 morph move:
+      These arrays are always-defined sound state from zero init. File/front
+      ingress writes frontPanelParams[] and morphParams[] endpoint bytes.
+      Only seq_serviceMorphInterpolation() should write interpolatedParams[].
+      Do not add per-parameter "valid" arrays back here; transfer errors belong
+      in the transfer layer, not in the sound-state model. */
+   uint8_t frontPanelParams[END_OF_SOUND_PARAMETERS];
+   uint8_t morphParams[END_OF_SOUND_PARAMETERS];
+   uint8_t interpolatedParams[END_OF_SOUND_PARAMETERS];
+   SeqKitAutomationTargets frontPanelAutomationTargets;
+   SeqKitAutomationTargets morphParameterEndpointAutomationTargets;
+   SeqKitAutomationTargets interpolatedAutomationTargets;
+   uint8_t valid;
+} SeqKitState;
+
+extern SeqKitState seq_tmpKitState;
+extern SeqKitState seq_normalKitState;
+
+void seq_setMainSteps(uint8_t pattern, uint8_t track, uint16_t steps);
 //------------------------------------------------------------------------------
 void seq_init();
 //------------------------------------------------------------------------------
 /** call periodically to check if the next step has to be processed */
+#define SEQ_PARAM_INGRESS_CURRENT_IMAGE 0
+#define SEQ_PARAM_INGRESS_NORMAL_KIT_ENDPOINT 1
+
+/* Endpoint automation target sidebands arrive as resolved destinations, not raw
+   parameter bytes. The phase keeps kit/front endpoint targets separate from
+   morph endpoint targets while file loads are writing normal endpoint storage. */
+#define SEQ_AUTOMATION_INGRESS_NONE 0
+#define SEQ_AUTOMATION_INGRESS_FRONT_ENDPOINT 1
+#define SEQ_AUTOMATION_INGRESS_MORPH_ENDPOINT 2
+
+void seq_setIngressTarget(uint8_t target);
+uint8_t seq_getIngressTarget();
+uint8_t seq_shouldApplyIngressToLive();
+uint8_t seq_isTmpKitActive();
+void seq_setAutomationIngressTarget(uint8_t target);
+
 void seq_tick();
+void seq_serviceMorphInterpolation();
+void seq_serviceEndpointRestore();
+uint8_t seq_endpointRestoreBusy();
+void seq_setGlobalMorphAmount(uint8_t morphAmount);
+void seq_resetVoiceMorphAmountsToGlobal();
+void seq_resetLiveMorphApplyCache();
+void seq_setGlobalMorphAutomationValue(uint8_t morphValue);
+void seq_setVoiceMorphAmount(uint8_t synthVoice, uint8_t morphAmount);
+void seq_setVoiceMorphAutomationValue(uint8_t synthVoice, uint8_t morphValue);
+void seq_setVoiceMorphMaskAutomationValue(uint8_t voiceMask, uint8_t morphValue);
+void seq_modulateVoiceMorphAmount(uint8_t synthVoice, float amount, float value);
+void seq_applyNormalEndpointAutomationTargets();
+void seq_storeMorphParameterIngress(uint16_t param, uint8_t value);
 //------------------------------------------------------------------------------
 void seq_armAutomationStep(uint8_t stepNr, uint8_t track,uint8_t isArmed);
 //------------------------------------------------------------------------------
 void seq_resetDeltaAndTick();
 //------------------------------------------------------------------------------
 void seq_realign();
+uint8_t seq_consumeTmpBoundaryPatternSwitchAck();
 //------------------------------------------------------------------------------
 void seq_setDeltaT(float delta);
 //------------------------------------------------------------------------------
@@ -296,6 +374,14 @@ void seq_copySubStep(uint8_t srcStep, uint8_t dstStep, uint8_t activeTrack);
 void seq_setActiveAutomationTrack(uint8_t trackNr);
 //------------------------------------------------------------------------------
 void seq_recordAutomation(uint8_t voice, uint8_t dest, uint8_t value);
+//------------------------------------------------------------------------------
+void seq_storeParameterIngress(uint16_t param, uint8_t value);
+//------------------------------------------------------------------------------
+void seq_storeLfoDestinationIngress(uint8_t voice, uint16_t destination);
+//------------------------------------------------------------------------------
+void seq_storeVelocityDestinationIngress(uint8_t voice, uint16_t destination);
+//------------------------------------------------------------------------------
+void seq_storeMacroDestinationIngress(uint8_t destinationNr, uint16_t destination);
 //------------------------------------------------------------------------------
 void seq_writeTranspose();
 //------------------------------------------------------------------------------

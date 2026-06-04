@@ -91,6 +91,46 @@ uint8_t midi_envPosition[6];
 
 uint8_t midi_unused;
 
+static ModulationNode* midiParser_getLfoModNode(uint8_t voice)
+{
+   switch(voice)
+   {
+      case 0:
+      case 1:
+      case 2:
+         return &voiceArray[voice].lfo.modTarget;
+      case 3:
+         return &snareVoice.lfo.modTarget;
+      case 4:
+         return &cymbalVoice.lfo.modTarget;
+      case 5:
+      default:
+         return &hatVoice.lfo.modTarget;
+   }
+}
+
+static void midiParser_setLfoModAmount(uint8_t voice, uint8_t value)
+{
+   ModulationNode *node;
+
+   if(voice >= 6)
+      return;
+
+   node = midiParser_getLfoModNode(voice);
+   node->amount = value / 127.f;
+   modNode_updateValue(node, node->lastVal);
+}
+
+static void midiParser_setVelocityModAmount(uint8_t voice, uint8_t value)
+{
+   if(voice >= 6)
+      return;
+
+   velocityModulators[voice].amount = value / 127.f;
+   modNode_updateValue(&velocityModulators[voice],
+                       velocityModulators[voice].lastVal);
+}
+
 // this will be set to some value if we are ignoring all mtc messages until the next 0 message
 static uint8_t midiParser_mtcIgnore=1;
 static uint32_t volatile midiParser_lastMtcReceived=0x0;
@@ -223,6 +263,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue)
       const uint16_t paramNr = msg.data1-1;
       if(updateOriginalValue) {
          midiParser_originalCcValues[paramNr+1] = msg.data2;
+         seq_storeParameterIngress(paramNr+1, msg.data2);
       }
    
       switch(msg.data1)
@@ -821,16 +862,16 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue)
          case AMOUNT_LFO1:
          case AMOUNT_LFO2:
          case AMOUNT_LFO3:
-            voiceArray[msg.data1-AMOUNT_LFO1].lfo.modTarget.amount = msg.data2/127.f;
+            midiParser_setLfoModAmount((uint8_t)(msg.data1-AMOUNT_LFO1), msg.data2);
             break;
          case AMOUNT_LFO4:
-            snareVoice.lfo.modTarget.amount = msg.data2/127.f;
+            midiParser_setLfoModAmount(3, msg.data2);
             break;
          case AMOUNT_LFO5:
-            cymbalVoice.lfo.modTarget.amount = msg.data2/127.f;
+            midiParser_setLfoModAmount(4, msg.data2);
             break;
          case AMOUNT_LFO6:
-            hatVoice.lfo.modTarget.amount = msg.data2/127.f;
+            midiParser_setLfoModAmount(5, msg.data2);
             break;
       
          case VOICE_DECIMATION1:
@@ -855,6 +896,7 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue)
    
       if(updateOriginalValue) {
          midiParser_originalCcValues[paramNr] = msg.data2;
+         seq_storeParameterIngress(paramNr, msg.data2);
       }
       switch(msg.data1)
       {
@@ -1016,7 +1058,8 @@ void midiParser_ccHandler(MidiMsg msg, uint8_t updateOriginalValue)
          case CC2_VELO_MOD_AMT_4:
          case CC2_VELO_MOD_AMT_5:
          case CC2_VELO_MOD_AMT_6:
-            velocityModulators[msg.data1-CC2_VELO_MOD_AMT_1].amount = msg.data2/127.f;
+            midiParser_setVelocityModAmount((uint8_t)(msg.data1-CC2_VELO_MOD_AMT_1),
+                                            msg.data2);
             break;
       
          case CC2_WAVE_LFO1:
@@ -1224,9 +1267,9 @@ static void midiParser_noteOn(uint8_t voice, uint8_t note, uint8_t vel, uint8_t 
 // if it's some other note, trigger the drum voice only if it matches, and in this case
 // trigger the default note
 
-   if(midi_NoteOverride[voice] != 0) {
+   if(frontParser_prfCacheLiveNoteOverrideValue(voice) != 0) {
    // looking for specific note
-      if(note==midi_NoteOverride[voice])
+      if(note==frontParser_prfCacheLiveNoteOverrideValue(voice))
          note=SEQ_DEFAULT_NOTE; // match found. Play default note
       else
          return; // note does not match. Do nothing
@@ -1254,9 +1297,9 @@ static void midiParser_noteOn(uint8_t voice, uint8_t note, uint8_t vel, uint8_t 
    // --AS todo a user played note will end up being turned off if a pattern switch happens.
    //           to fix this we'd have to differentiate between a user played note and a
    //           note triggered from sequencer, and also recognize note off on user played note and send it.
-      if(midi_MidiChannels[voice])
+      if(frontParser_prfCacheLiveMidiChannel(voice))
       {
-         const uint8_t chan=midi_MidiChannels[voice]-1;
+         const uint8_t chan=frontParser_prfCacheLiveMidiChannel(voice)-1;
          seq_sendMidiNoteOn(chan, note, vel);
       }
    }
@@ -1416,28 +1459,28 @@ void midiParser_parseMidiMessage(MidiMsg msg)
             int8_t v;
          // --AS if a note message comes in on global channel, then send that note to
          // the voice that is currently active on the front.
-            if(midi_MidiChannels[7]==chanonly) {
+            if(frontParser_prfCacheLiveMidiChannel(7)==chanonly) {
             
                // -bc- first, check to see if active track is set to 'any' - use chromatic mode if it is
-               if( (msgonly==NOTE_ON/* && msg.data2*/) && !midi_NoteOverride[frontParser_activeTrack] ) {
+               if( (msgonly==NOTE_ON/* && msg.data2*/) && !frontParser_prfCacheLiveNoteOverrideValue(frontParser_activeTrack) ) {
                   midiParser_noteOn(frontParser_activeTrack, msg.data1, msg.data2, 1);
                } 
                // current active track is not set to 'any' - user wants to assign voices to global notes
                else if (msgonly==NOTE_ON/* && msg.data2*/){
                   for(v=0;v<7;v++){
-                     if (midi_NoteOverride[v]==msg.data1){
+                     if (frontParser_prfCacheLiveNoteOverrideValue(v)==msg.data1){
                         midiParser_noteOn(v, msg.data1, msg.data2, 1);
                      }
                   }
                
                }
-               else if( (msgonly==NOTE_OFF) && !midi_NoteOverride[frontParser_activeTrack] ) {
+               else if( (msgonly==NOTE_OFF) && !frontParser_prfCacheLiveNoteOverrideValue(frontParser_activeTrack) ) {
                   midiParser_noteOff(frontParser_activeTrack, msg.data1, msg.data2, 1);
                } 
                // current active track is not set to 'any' - user wants to assign voices to global notes
                else if (msgonly==NOTE_OFF){
                   for(v=0;v<7;v++){
-                     if (midi_NoteOverride[v]==msg.data1){
+                     if (frontParser_prfCacheLiveNoteOverrideValue(v)==msg.data1){
                         midiParser_noteOff(v, msg.data1, msg.data2, 1);
                      }
                   }
@@ -1447,7 +1490,7 @@ void midiParser_parseMidiMessage(MidiMsg msg)
            
             // additionally, check each voice channel to see if it cares about this message
             for(v=0;v<7;v++) {
-               if(midi_MidiChannels[v]==chanonly) { // if channel match and we haven't sent it already for the voice
+               if(frontParser_prfCacheLiveMidiChannel(v)==chanonly) { // if channel match and we haven't sent it already for the voice
                   if(msgonly==NOTE_ON/* && msg.data2*/) {
                      if(v==frontParser_activeTrack)
                         midiParser_noteOn(v, msg.data1, msg.data2, 1);
@@ -1477,7 +1520,7 @@ void midiParser_parseMidiMessage(MidiMsg msg)
          //send the ack message to tell the front that a new pattern starts playing
          if(midiParser_txRxFilter & 0x08)
          {
-            if(chanonly == midi_MidiChannels[7])
+            if(chanonly == frontParser_prfCacheLiveMidiChannel(7))
             {
                if(msg.data1<16)
                {
@@ -1491,7 +1534,7 @@ void midiParser_parseMidiMessage(MidiMsg msg)
             uint8_t i;
             for(i=0;i<NUM_TRACKS;i++) // set individual track patterns with PC on that channel
             {
-               if(chanonly == midi_MidiChannels[i])
+               if(chanonly == frontParser_prfCacheLiveMidiChannel(i))
                {
                   seq_setNextPattern(msg.data1&0x07,i);
                   seq_newVoiceAvailable&=(0x01<<i);
@@ -1537,20 +1580,20 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
    // deal with this separately, because we can't have the mainboard overwhelming
    // the front with bank change messages
    // this stripes the channels across a byte
-      if (chanonly==midi_MidiChannels[7]) // global channel - send global bank change to front
+      if (chanonly==frontParser_prfCacheLiveMidiChannel(7)) // global channel - send global bank change to front
          midiChannelCode=0x3F;
       else{
-         if (chanonly==midi_MidiChannels[0])
+         if (chanonly==frontParser_prfCacheLiveMidiChannel(0))
             midiChannelCode|=BANK_1;
-         if (chanonly==midi_MidiChannels[1])
+         if (chanonly==frontParser_prfCacheLiveMidiChannel(1))
             midiChannelCode|=BANK_2;
-         if (chanonly==midi_MidiChannels[2])
+         if (chanonly==frontParser_prfCacheLiveMidiChannel(2))
             midiChannelCode|=BANK_3;
-         if (chanonly==midi_MidiChannels[3])
+         if (chanonly==frontParser_prfCacheLiveMidiChannel(3))
             midiChannelCode|=BANK_4;
-         if (chanonly==midi_MidiChannels[4])
+         if (chanonly==frontParser_prfCacheLiveMidiChannel(4))
             midiChannelCode|=BANK_5;
-         if ( (chanonly==midi_MidiChannels[5])||(chanonly==midi_MidiChannels[6]) )
+         if ( (chanonly==frontParser_prfCacheLiveMidiChannel(5))||(chanonly==frontParser_prfCacheLiveMidiChannel(6)) )
          {
             midiChannelCode|=BANK_6;
             midiChannelCode|=BANK_7;
@@ -1568,24 +1611,27 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
    }
    else if (MIDIparamNr==MOD_WHEEL)
    {  
+      if(seq_morphLoadDisabled)
+         return;
+
       midiChannelCode=0;
    // deal with this separately, because we can't have the mainboard overwhelming
    // the front with bank change messages
    // this stripes the channels across a byte
-      if (chanonly==midi_MidiChannels[7]) // global channel - send global bank change to front
+      if (chanonly==frontParser_prfCacheLiveMidiChannel(7)) // global channel - send global bank change to front
          midiChannelCode=0x3F;
       else{
-         if (chanonly==midi_MidiChannels[0])
+         if (chanonly==frontParser_prfCacheLiveMidiChannel(0))
             midiChannelCode|=BANK_1;
-         if (chanonly==midi_MidiChannels[1])
+         if (chanonly==frontParser_prfCacheLiveMidiChannel(1))
             midiChannelCode|=BANK_2;
-         if (chanonly==midi_MidiChannels[2])
+         if (chanonly==frontParser_prfCacheLiveMidiChannel(2))
             midiChannelCode|=BANK_3;
-         if (chanonly==midi_MidiChannels[3])
+         if (chanonly==frontParser_prfCacheLiveMidiChannel(3))
             midiChannelCode|=BANK_4;
-         if (chanonly==midi_MidiChannels[4])
+         if (chanonly==frontParser_prfCacheLiveMidiChannel(4))
             midiChannelCode|=BANK_5;
-         if ( (chanonly==midi_MidiChannels[5])||(chanonly==midi_MidiChannels[6]) )
+         if ( (chanonly==frontParser_prfCacheLiveMidiChannel(5))||(chanonly==frontParser_prfCacheLiveMidiChannel(6)) )
          {
             midiChannelCode|=BANK_6;
             midiChannelCode|=BANK_7;
@@ -1595,14 +1641,15 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
          
       if (midiChannelCode!=0)
       {
-         uart_sendFrontpanelByte(MORPH_CC); 
-         uart_sendFrontpanelByte(midiChannelCode); // voice numbers
-         uart_sendFrontpanelByte(msg.data2);
+         if(midiChannelCode == 0x3f)
+            seq_setGlobalMorphAutomationValue(msg.data2);
+         else
+            seq_setVoiceMorphMaskAutomationValue(midiChannelCode, msg.data2);
       }
       
    }
    else {
-      if (chanonly == midi_MidiChannels[0]) // DRUM1 voice is a target
+      if (chanonly == frontParser_prfCacheLiveMidiChannel(0)) // DRUM1 voice is a target
       {
          switch(MIDIparamNr){
             case MOD_WHEEL:
@@ -1684,7 +1731,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=128+CC2_VOLUME_MOD_ON_OFF1;
                break;
             case UNDEF_24: // velo mod amount, voice 1-6
-               velocityModulators[0].amount = msg.data2/127.f;
+               midiParser_setVelocityModAmount(0, msg.data2);
                LXRparamNr=128+CC2_VELO_MOD_AMT_1;
                break;
             case UNDEF_25: // velocity mod destination 1-6
@@ -1724,7 +1771,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=FREQ_LFO1;
                break;
             case SOUND_VIB_DEPTH: // AMOUNT_LFO* (1-6)
-               voiceArray[0].lfo.modTarget.amount = msg.data2/127.f;
+               midiParser_setLfoModAmount(0, msg.data2);
                LXRparamNr=AMOUNT_LFO1;
                break;
             case SOUND_VIB_DELAY: // 128+CC2_OFFSET_LFO* (1-6)
@@ -1823,6 +1870,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
          if (LXRparamNr) // we got a valid MIDI CC destination, so LXRparamNr is non-zero
          {
             midiParser_originalCcValues[LXRparamNr] = msg.data2;
+            seq_storeParameterIngress(LXRparamNr, msg.data2);
             modNode_originalValueChanged(LXRparamNr-1); // BS offset goes here NB: also for above 127 params?
          
             if((midiParser_txRxFilter & 0x04)&&updateOriginalValue&&updateOriginalValue) 
@@ -1858,7 +1906,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
       }
    
     
-      if (chanonly == midi_MidiChannels[1]) // DRUM2 voice is a target
+      if (chanonly == frontParser_prfCacheLiveMidiChannel(1)) // DRUM2 voice is a target
       {
          switch(MIDIparamNr){
             case MOD_WHEEL:
@@ -1940,7 +1988,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=128+CC2_VOLUME_MOD_ON_OFF2;
                break;
             case UNDEF_24: // velo mod amount, voice 1-6
-               velocityModulators[1].amount = msg.data2/127.f;
+               midiParser_setVelocityModAmount(1, msg.data2);
                LXRparamNr=128+CC2_VELO_MOD_AMT_2;
                break;
             case UNDEF_25: // velocity mod destination 1-6
@@ -1980,7 +2028,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=FREQ_LFO2;
                break;
             case SOUND_VIB_DEPTH: // AMOUNT_LFO* (1-6)
-               voiceArray[1].lfo.modTarget.amount = msg.data2/127.f;
+               midiParser_setLfoModAmount(1, msg.data2);
                LXRparamNr=AMOUNT_LFO2;
                break;
             case SOUND_VIB_DELAY: // 128+CC2_OFFSET_LFO* (1-6)
@@ -2079,6 +2127,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
          if (LXRparamNr) // we got a valid MIDI CC destination, so LXRparamNr is non-zero
          {
             midiParser_originalCcValues[LXRparamNr] = msg.data2;
+            seq_storeParameterIngress(LXRparamNr, msg.data2);
             modNode_originalValueChanged(LXRparamNr-1); // BS offset goes here NB: also for above 127 params?
          
             if((midiParser_txRxFilter & 0x04)&&updateOriginalValue) 
@@ -2114,7 +2163,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
       }
    
      
-      if (chanonly == midi_MidiChannels[2]) // DRUM3 voice is a target
+      if (chanonly == frontParser_prfCacheLiveMidiChannel(2)) // DRUM3 voice is a target
       {
          switch(MIDIparamNr){
             case MOD_WHEEL:
@@ -2196,7 +2245,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=128+CC2_VOLUME_MOD_ON_OFF3;
                break;
             case UNDEF_24: // velo mod amount, voice 1-6
-               velocityModulators[2].amount = msg.data2/127.f;
+               midiParser_setVelocityModAmount(2, msg.data2);
                LXRparamNr=128+CC2_VELO_MOD_AMT_3;
                break;
             case UNDEF_25: // velocity mod destination 1-6
@@ -2236,7 +2285,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=FREQ_LFO3;
                break;
             case SOUND_VIB_DEPTH: // AMOUNT_LFO* (1-6)
-               voiceArray[2].lfo.modTarget.amount = msg.data2/127.f;
+               midiParser_setLfoModAmount(2, msg.data2);
                LXRparamNr=AMOUNT_LFO3;
                break;
             case SOUND_VIB_DELAY: // 128+CC2_OFFSET_LFO* (1-6)
@@ -2336,6 +2385,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
          if (LXRparamNr) // we got a valid MIDI CC destination, so LXRparamNr is non-zero
          {
             midiParser_originalCcValues[LXRparamNr] = msg.data2;
+            seq_storeParameterIngress(LXRparamNr, msg.data2);
             modNode_originalValueChanged(LXRparamNr-1); // BS offset goes here NB: also for above 127 params?
          
             if((midiParser_txRxFilter & 0x04)&&updateOriginalValue) 
@@ -2371,7 +2421,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
       }
    
    
-      if (chanonly == midi_MidiChannels[3]) // SNARE voice is a target
+      if (chanonly == frontParser_prfCacheLiveMidiChannel(3)) // SNARE voice is a target
       {
          switch(MIDIparamNr){
             case MOD_WHEEL:
@@ -2457,7 +2507,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=128+CC2_VOLUME_MOD_ON_OFF4;
                break;
             case UNDEF_24: // velo mod amount, voice 1-6
-               velocityModulators[3].amount = msg.data2/127.f;
+               midiParser_setVelocityModAmount(3, msg.data2);
                LXRparamNr=128+CC2_VELO_MOD_AMT_4;
                break;
             case UNDEF_25: // velocity mod destination 1-6
@@ -2503,7 +2553,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=FREQ_LFO4;
                break;
             case SOUND_VIB_DEPTH: // AMOUNT_LFO* (1-6)
-               snareVoice.lfo.modTarget.amount = msg.data2/127.f;
+               midiParser_setLfoModAmount(3, msg.data2);
                LXRparamNr=AMOUNT_LFO4;
                break;
             case SOUND_VIB_DELAY: // 128+CC2_OFFSET_LFO* (1-6)
@@ -2594,6 +2644,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
          if (LXRparamNr) // we got a valid MIDI CC destination, so LXRparamNr is non-zero
          {
             midiParser_originalCcValues[LXRparamNr] = msg.data2;
+            seq_storeParameterIngress(LXRparamNr, msg.data2);
             modNode_originalValueChanged(LXRparamNr-1); // BS offset goes here NB: also for above 127 params?
          
             if((midiParser_txRxFilter & 0x04)&&updateOriginalValue) 
@@ -2629,7 +2680,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
       }
    
    
-      if (chanonly == midi_MidiChannels[4]) // CYMBAL voice is a target
+      if (chanonly == frontParser_prfCacheLiveMidiChannel(4)) // CYMBAL voice is a target
       {
          switch(MIDIparamNr){ 
             case MOD_WHEEL:
@@ -2703,7 +2754,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=128+CC2_VOLUME_MOD_ON_OFF5;
                break;
             case UNDEF_24: // velo mod amount, voice 1-6
-               velocityModulators[4].amount = msg.data2/127.f;
+               midiParser_setVelocityModAmount(4, msg.data2);
                LXRparamNr=128+CC2_VELO_MOD_AMT_5;
                break;
             case UNDEF_25: // velocity mod destination 1-6
@@ -2749,7 +2800,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=FREQ_LFO5;
                break;
             case SOUND_VIB_DEPTH: // AMOUNT_LFO* (1-6)
-               cymbalVoice.lfo.modTarget.amount = msg.data2/127.f;
+               midiParser_setLfoModAmount(4, msg.data2);
                LXRparamNr=AMOUNT_LFO5;
                break;
             case SOUND_VIB_DELAY: // 128+CC2_OFFSET_LFO* (1-6)
@@ -2853,6 +2904,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
          if (LXRparamNr) // we got a valid MIDI CC destination, so LXRparamNr is non-zero
          {
             midiParser_originalCcValues[LXRparamNr] = msg.data2;
+            seq_storeParameterIngress(LXRparamNr, msg.data2);
             modNode_originalValueChanged(LXRparamNr-1); // BS offset goes here NB: also for above 127 params?
          
             if((midiParser_txRxFilter & 0x04)&&updateOriginalValue) 
@@ -2888,7 +2940,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
       }
    
    
-      if (chanonly == midi_MidiChannels[5]) // HAT CLOSED voice is a target
+      if (chanonly == frontParser_prfCacheLiveMidiChannel(5)) // HAT CLOSED voice is a target
       {
          switch(MIDIparamNr){
             case MOD_WHEEL:
@@ -2962,7 +3014,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=128+CC2_VOLUME_MOD_ON_OFF6;
                break;
             case UNDEF_24: // velo mod amount, voice 1-6
-               velocityModulators[5].amount = msg.data2/127.f;
+               midiParser_setVelocityModAmount(5, msg.data2);
                LXRparamNr=128+CC2_VELO_MOD_AMT_6;
                break;
             case UNDEF_25: // velocity mod destination 1-6
@@ -3004,7 +3056,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=FREQ_LFO6;
                break;
             case SOUND_VIB_DEPTH: // AMOUNT_LFO* (1-6)
-               hatVoice.lfo.modTarget.amount = msg.data2/127.f;
+               midiParser_setLfoModAmount(5, msg.data2);
                LXRparamNr=AMOUNT_LFO6;
                break;
             case SOUND_VIB_DELAY: // 128+CC2_OFFSET_LFO* (1-6)
@@ -3107,6 +3159,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
          if (LXRparamNr) // we got a valid MIDI CC destination, so LXRparamNr is non-zero
          {
             midiParser_originalCcValues[LXRparamNr] = msg.data2;
+            seq_storeParameterIngress(LXRparamNr, msg.data2);
             modNode_originalValueChanged(LXRparamNr-1); // BS offset goes here NB: also for above 127 params?
          
             if((midiParser_txRxFilter & 0x04)&&updateOriginalValue) 
@@ -3142,7 +3195,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
       }
    
      
-      if (chanonly == midi_MidiChannels[6]) // HAT OPEN voice is a target - same as before
+      if (chanonly == frontParser_prfCacheLiveMidiChannel(6)) // HAT OPEN voice is a target - same as before
       {
          switch(MIDIparamNr){
             case MOD_WHEEL:
@@ -3216,7 +3269,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=128+CC2_VOLUME_MOD_ON_OFF6;
                break;
             case UNDEF_24: // velo mod amount, voice 1-6
-               velocityModulators[5].amount = msg.data2/127.f;
+               midiParser_setVelocityModAmount(5, msg.data2);
                LXRparamNr=128+CC2_VELO_MOD_AMT_6;
                break;
             case UNDEF_25: // velocity mod destination 1-6
@@ -3258,7 +3311,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
                LXRparamNr=FREQ_LFO6;
                break;
             case SOUND_VIB_DEPTH: // AMOUNT_LFO* (1-6)
-               hatVoice.lfo.modTarget.amount = msg.data2/127.f;
+               midiParser_setLfoModAmount(5, msg.data2);
                LXRparamNr=AMOUNT_LFO6;
                break;
             case SOUND_VIB_DELAY: // 128+CC2_OFFSET_LFO* (1-6)
@@ -3361,6 +3414,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
          if (LXRparamNr) // we got a valid MIDI CC destination, so LXRparamNr is non-zero
          {
             midiParser_originalCcValues[LXRparamNr] = msg.data2;
+            seq_storeParameterIngress(LXRparamNr, msg.data2);
             modNode_originalValueChanged(LXRparamNr-1); // BS offset goes here NB: also for above 127 params?
          
             if((midiParser_txRxFilter & 0x04)&&updateOriginalValue) 
@@ -3396,7 +3450,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
       }
    
          
-      if (chanonly == midi_MidiChannels[7]) // GLOBAL is a target
+      if (chanonly == frontParser_prfCacheLiveMidiChannel(7)) // GLOBAL is a target
       {
          switch(MIDIparamNr){
             case MOD_WHEEL: // global morph is handled elsewhere
@@ -3550,6 +3604,7 @@ void midiParser_MIDIccHandler(MidiMsg msg, uint8_t updateOriginalValue)
          if (LXRparamNr) // we got a valid MIDI CC destination, so LXRparamNr is non-zero
          {
             midiParser_originalCcValues[LXRparamNr] = msg.data2;
+            seq_storeParameterIngress(LXRparamNr, msg.data2);
             modNode_originalValueChanged(LXRparamNr-1); // BS offset goes here NB: also for above 127 params?
          
             if((midiParser_txRxFilter & 0x04)&&updateOriginalValue) 

@@ -860,7 +860,10 @@ void menu_shiftPerf(uint8_t shift)
       // represented by a blinking led. The leftmost LED blinking means rotation is off (0)
       // and each one represents a different rotation
       led_setBlinkLed((uint8_t) (LED_STEP1 + parameter_values[PAR_TRACK_ROTATION]), 1);
-      led_setBlinkLed((uint8_t) (LED_PART_SELECT1 + menu_getViewedPattern()),	1);
+      {
+         uint8_t viewedPattern = menu_getViewedPattern();
+         led_setBlinkLed((uint8_t)((viewedPattern == SEQ_TMP_PATTERN) ? LED_STEP16 : (LED_PART_SELECT1 + viewedPattern)), 1);
+      }
       led_setBlinkLed((uint8_t)(LED_VOICE1 + menu_getActiveVoice()) ,1);
       
       // show the active voice pattern
@@ -968,7 +971,7 @@ void menu_updateMainStepDisplay()
    led_clearSequencerLeds();
    uint8_t trackNr = menu_getActiveVoice(); //max 6 => 0x6 = 0b110
 	uint8_t patternNr = menu_shownPattern; //max 7 => 0x07 = 0b111
-	uint8_t value = (uint8_t)((trackNr<<4) | (patternNr&0x7));
+	uint8_t value = (uint8_t)((trackNr<<4) | (patternNr&0x0f));
 	frontPanel_sendData(LED_CC,LED_QUERY_SEQ_TRACK,value);
 }
 //-----------------------------------------------------------------
@@ -1360,7 +1363,7 @@ void menu_repaintGeneric()
 		//get address from top1-4 from activeParameter (base adress top1 + offset)
 		uint8_t parName = pgm_read_byte(&ap->top1 + activeParameter);
 		uint16_t parNr = pgm_read_word(&ap->bot1 + activeParameter);
-      if (shiftState&&menu_activePage<=VOICE7_PAGE)
+      if (shiftState && parNr < END_OF_SOUND_PARAMETERS)
          curParmVal = parameters2[parNr];
       else    
 		   curParmVal = parameter_values[parNr];
@@ -2745,6 +2748,17 @@ static void menu_encoderChangeParameter(int8_t inc)
 
 
 //-----------------------------------------------------------------
+static void menu_sendMorphParameterEndpoint(uint16_t paramNr, uint8_t value)
+{
+   /* Morph endpoint edits send raw endpoint bytes to STM storage. They do not
+      request AVR-side live morph computation. */
+   if(paramNr < 128)
+      frontPanel_sendData(PRF_RESTORE_MORPH_CC, (uint8_t)paramNr, value);
+   else if(paramNr < END_OF_SOUND_PARAMETERS)
+      frontPanel_sendData(PRF_RESTORE_MORPH_CC2, (uint8_t)(paramNr - 128), value);
+}
+
+//-----------------------------------------------------------------
 // -bc- called when edit mode is active
 // and shift is pressed - we can add some
 // special functions here, primarily
@@ -2759,44 +2773,7 @@ static void menu_encoderChangeShiftParameter(int8_t inc)
 	//get address from top1-8 from activeParameter (base adress top1 + offset)
 	uint16_t paramNr		= pgm_read_word(&menuPages[menu_activePage][activePage].bot1 + activeParameter);
    uint8_t *paramValue;
-   uint8_t isMorphParam = (paramNr<END_OF_SOUND_PARAMETERS&&buttonHandler_getShift());
-   
-   if( (paramNr >= PAR_VEL_DEST_1) && (paramNr <= PAR_VEL_DEST_6) )
-   {
-      isMorphParam = 0;
-   } 
-   else if( (paramNr >= PAR_TARGET_LFO1) && (paramNr <= PAR_TARGET_LFO6) )
-   {
-      isMorphParam = 0;
-   } 
-   else if( (paramNr >= PAR_VOICE_LFO1) && (paramNr <= PAR_VOICE_LFO6) )
-   {
-      isMorphParam = 0;
-   } 
-   else if ( (paramNr>=PAR_MIDI_NOTE1) && (paramNr <= PAR_MAC1_DST1) )
-   {
-      isMorphParam = 0;
-   }
-   else if (paramNr==PAR_MAC1_DST2)
-   {
-      isMorphParam = 0;
-   }
-   else if (paramNr==PAR_MAC2_DST1)
-   {
-      isMorphParam = 0;
-   }
-   else if (paramNr==PAR_MAC2_DST2)
-   {
-      isMorphParam = 0;
-   }		
-   else if (paramNr>=END_OF_SOUND_PARAMETERS)
-   {
-      isMorphParam = 0;
-   }
-   else
-   {
-      isMorphParam = 1;
-   }
+   uint8_t isMorphParam = (paramNr < END_OF_SOUND_PARAMETERS);
       
    if (isMorphParam)
    {
@@ -2851,8 +2828,6 @@ static void menu_encoderChangeShiftParameter(int8_t inc)
 		lower = value&0x7f;
       if (!isMorphParam)
 		   frontPanel_sendData(CC_VELO_TARGET,upper,lower);
-      else
-         preset_morph(0x7f,morphValue);
 		//return;
 	}
 		break;
@@ -2868,8 +2843,15 @@ static void menu_encoderChangeShiftParameter(int8_t inc)
 		// **LFOTARGFIX - ensure that the lfo mod target is pointing to the same type of modulation
 		// on the new voice
 		const uint8_t newTargVal=getModTargetIdxFromGapIdx((uint8_t)(*paramValue-1),menu_TargetVoiceGapIndex);
-		// update the lfo mod target
-		parameter_values[PAR_TARGET_LFO1 + (paramNr - PAR_VOICE_LFO1)] = newTargVal;
+		// update the lfo mod target in the same endpoint image being edited
+      if(isMorphParam)
+      {
+         parameters2[PAR_TARGET_LFO1 + (paramNr - PAR_VOICE_LFO1)] = newTargVal;
+         menu_sendMorphParameterEndpoint((uint16_t)(PAR_TARGET_LFO1 + (paramNr - PAR_VOICE_LFO1)),
+                                         newTargVal);
+      }
+      else
+		   parameter_values[PAR_TARGET_LFO1 + (paramNr - PAR_VOICE_LFO1)] = newTargVal;
 
 		// determine the real param value given the index into modTargets
 		uint8_t value =  (uint8_t)pgm_read_word(&modTargets[newTargVal].param);
@@ -2883,8 +2865,6 @@ static void menu_encoderChangeShiftParameter(int8_t inc)
 		lower = value&0x7f;
       if (!isMorphParam)
 		frontPanel_sendData(CC_LFO_TARGET,upper,lower);
-      else
-         preset_morph(0x7f,morphValue);
 		//return;
 	}
 		break;
@@ -2892,7 +2872,9 @@ static void menu_encoderChangeShiftParameter(int8_t inc)
 	{
 		//**LFO - limit encoder start and end to range for the target voice (not the lfo number)
 		// this is a value from 1 to 6, so we adjust to be 0 based
-		uint8_t voiceNr =  (uint8_t)(parameter_values[PAR_VOICE_LFO1+(paramNr - PAR_TARGET_LFO1)]-1);
+		uint8_t voiceNr = isMorphParam
+         ? (uint8_t)(parameters2[PAR_VOICE_LFO1+(paramNr - PAR_TARGET_LFO1)]-1)
+         : (uint8_t)(parameter_values[PAR_VOICE_LFO1+(paramNr - PAR_TARGET_LFO1)]-1);
 		if(*paramValue < pgm_read_byte(&modTargetVoiceOffsets[voiceNr].start)) {
 			if(inc < 0) // going down, allow 0
 				*paramValue=0;
@@ -2911,8 +2893,6 @@ static void menu_encoderChangeShiftParameter(int8_t inc)
 		lower = value&0x7f;
       if (!isMorphParam)
 		frontPanel_sendData(CC_LFO_TARGET,upper,lower);
-      else
-         preset_morph(0x7f,morphValue);
 		//--AS fall thru to update display
 	}
 		break;
@@ -2980,14 +2960,14 @@ static void menu_encoderChangeShiftParameter(int8_t inc)
       if (!isMorphParam)
 		frontPanel_sendData(MIDI_CC,(uint8_t)paramNr,*paramValue);
       else
-         preset_morph(0x7f,morphValue);
+         menu_sendMorphParameterEndpoint(paramNr, *paramValue);
    }
 	else if(paramNr > 127 && (paramNr < END_OF_SOUND_PARAMETERS)) // => Sound Parameter above 127
    {
       if (!isMorphParam)
 		frontPanel_sendData(CC_2,(uint8_t)(paramNr-128),*paramValue);
       else
-         preset_morph(0x7f,morphValue);
+         menu_sendMorphParameterEndpoint(paramNr, *paramValue);
    }
 	else // non sound parameters (ie current step data, etc)
 		menu_parseGlobalParam(paramNr,parameter_values[paramNr]);
@@ -3314,7 +3294,7 @@ void menu_switchPage(uint8_t pageNr)
    
    		uint8_t trackNr = menu_getActiveVoice(); //max 6 => 0x6 = 0b110
    		uint8_t patternNr = menu_shownPattern; //max 7 => 0x07 = 0b111
-   		uint8_t value = (uint8_t)((trackNr<<4) | (patternNr&0x7));
+         uint8_t value = (uint8_t)((trackNr<<4) | (patternNr&0x0f));
    		frontPanel_sendData(LED_CC,LED_QUERY_SEQ_TRACK,value);
       
    	}
@@ -3343,10 +3323,18 @@ void menu_switchPage(uint8_t pageNr)
 void menu_sendAllGlobals()
 {
 	uint16_t i;
+   if(!frontPanel_flowBegin(FLOW_CH_GLOBALS))
+      return;
+
 	for(i=PAR_BEGINNING_OF_GLOBALS;(i<NUM_PARAMS);i++)
 	{
 		menu_parseGlobalParam(i,parameter_values[i]);
+      if(frontPanel_flowFailed())
+         break;
 	}
+
+   if(!frontPanel_flowFailed())
+      (void)frontPanel_flowEnd(FLOW_CH_GLOBALS);
 };
 //-----------------------------------------------------------------
 // This is used to send a global (non voice specific) parameter to the back.
@@ -3482,7 +3470,9 @@ void menu_parseGlobalParam(uint16_t paramNr, uint8_t value)
 	{
 		//value += (value==127)*1;
       morphValue = value;
-		preset_morph(0x7f,value);
+      /* Global morph is a control value now. STM caches it and copies it to all
+         six per-voice morph amounts; STM performs the interpolation work. */
+		frontPanel_sendData(SEQ_CC, SEQ_SET_GLOBAL_MORPH, value);
 	}
 	break;
 
@@ -3683,77 +3673,9 @@ void menu_parseGlobalParam(uint16_t paramNr, uint8_t value)
 //-----------------------------------------------------------------
 void menu_vMorph(uint8_t dest, uint8_t val, uint8_t amt)
 {
-   switch(dest)
-   {
-      case MACRO_VMORPH_DRUM1:
-      {
-         float morphValue;
-         morphValue = ((float)amt/64)-1;
-         if(morphValue>0)
-            morphValue = val*morphValue;
-         else
-            morphValue = 127+(val*morphValue);  
-         preset_morph(0x01,(uint8_t)morphValue);
-         break;
-      }
-      case MACRO_VMORPH_DRUM2:
-      {
-         float morphValue;
-         morphValue = ((float)amt/64)-1;
-         if(morphValue>0)
-            morphValue = val*morphValue;
-         else
-            morphValue = 127+(val*morphValue);  
-         preset_morph(0x02,(uint8_t)morphValue);
-         break;
-      }
-      case MACRO_VMORPH_DRUM3:
-      {
-         float morphValue;
-         morphValue = ((float)amt/64)-1;
-         if(morphValue>0)
-            morphValue = val*morphValue;
-         else
-            morphValue = 127+(val*morphValue);  
-         preset_morph(0x04,(uint8_t)morphValue);
-         break;
-      }
-      case MACRO_VMORPH_SNARE:
-      {
-         float morphValue;
-         morphValue = ((float)amt/64)-1;
-         if(morphValue>0)
-            morphValue = val*morphValue;
-         else
-            morphValue = 127+(val*morphValue);  
-         preset_morph(0x08,(uint8_t)morphValue);
-         break;
-      }   
-      case MACRO_VMORPH_CYM:
-      {
-         float morphValue;
-         morphValue = ((float)amt/64)-1;
-         if(morphValue>0)
-            morphValue = val*morphValue;
-         else
-            morphValue = 127+(val*morphValue);  
-         preset_morph(0x10,(uint8_t)morphValue);
-         break;
-      }
-      case MACRO_VMORPH_HIHAT:
-      {
-         float morphValue;
-         morphValue = ((float)amt/64)-1;
-         if(morphValue>0)
-            morphValue = val*morphValue;
-         else
-            morphValue = 127+(val*morphValue);  
-         preset_morph(0x20,(uint8_t)morphValue);
-         break;
-      }
-      default:
-         break;               
-   }   
+   (void)dest;
+   (void)val;
+   (void)amt;
 }
 //-----------------------------------------------------------------
 static void menu_processSpecialCaseValues(uint16_t paramNr/*, const uint8_t *value*/)

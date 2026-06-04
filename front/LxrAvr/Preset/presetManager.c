@@ -21,6 +21,7 @@
 #include "../IO/din.h"
 #include "../IO/dout.h"
 #include "../Hardware/timebase.h"
+#include <string.h>
 
 
 #define FILE_VERSION 5
@@ -112,6 +113,8 @@ char preset_currentSaveMenuName[8];
 
 uint8_t parameter_values_temp[END_OF_SOUND_PARAMETERS];
 uint8_t parameters2_temp[END_OF_SOUND_PARAMETERS];
+static uint8_t preset_savedParameterValues[END_OF_SOUND_PARAMETERS];
+static uint8_t preset_savedParameters2[END_OF_SOUND_PARAMETERS];
 
 static uint8_t voice1presetMask[VOICE_PARAM_LENGTH]={1,8,9,20,      37,43,49,50,   62,70,74,78,  82,83,88,94,   102,108,115,121,     128,134,137,143,    149,155,161,167,    173,179,185,191,    197,203,209,215}; 
 static uint8_t voice2presetMask[VOICE_PARAM_LENGTH]={2,10,11,21,    38,44,51,52,   63,71,75,79,  84,85,89,95,   103,109,116,122,     129,135,138,144,    150,156,162,168,    174,180,186,192,    198,204,210,216}; 
@@ -121,6 +124,37 @@ static uint8_t voice5presetMask[VOICE_PARAM_LENGTH]={6,16,17,23,    24,29,30,31,
 static uint8_t voice6presetMask[VOICE_PARAM_LENGTH]={7,18,19,25,    26,33,34,35,   36,42,48,59,  60,61,67,93,   101,107,113,120,126, 133,142,148,154,        160,166,172,    178,184,190,196,    202,208,214,220};         
 
 static void preset_makeFileName(char *buf, uint8_t num, uint8_t type);
+static void preset_dumpEndpointsToStm(uint8_t endpointMode);
+static uint8_t preset_shouldPreserveMenuEndpointsDuringFileLoad(void);
+static void preset_saveMenuEndpointsDuringFileLoad(void);
+static void preset_restoreMenuEndpointsDuringFileLoad(void);
+
+static void preset_showLoadingPerf()
+{
+   lcd_clear();
+   lcd_home();
+   lcd_string_F(PSTR("Loading Perf"));
+}
+
+//----------------------------------------------------
+static uint8_t preset_shouldPreserveMenuEndpointsDuringFileLoad(void)
+{
+   return menu_playedPattern == SEQ_TMP_PATTERN;
+}
+
+//----------------------------------------------------
+static void preset_saveMenuEndpointsDuringFileLoad(void)
+{
+   memcpy(preset_savedParameterValues, parameter_values, END_OF_SOUND_PARAMETERS);
+   memcpy(preset_savedParameters2, parameters2, END_OF_SOUND_PARAMETERS);
+}
+
+//----------------------------------------------------
+static void preset_restoreMenuEndpointsDuringFileLoad(void)
+{
+   memcpy(parameter_values, preset_savedParameterValues, END_OF_SOUND_PARAMETERS);
+   memcpy(parameters2, preset_savedParameters2, END_OF_SOUND_PARAMETERS);
+}
 
 
 //----------------------------------------------------
@@ -463,6 +497,9 @@ void preset_readDrumVoice(uint8_t track, uint8_t isMorph)
       default:
          return;
    }
+
+   if(!frontPanel_flowBegin(FLOW_CH_VOICE_PARAM))
+      return;
    
    if(isMorph)
    {
@@ -502,10 +539,12 @@ void preset_readDrumVoice(uint8_t track, uint8_t isMorph)
    // bc: output dests aren't morphed anymore - they need to be a special case
    frontPanel_sendData(CC_2,(uint8_t)(PAR_AUDIO_OUT1+track-128),parameter_values[track+PAR_AUDIO_OUT1]);
    frontPanel_holdForBuffer();
-   preset_morph((uint8_t)(0x01<<track),parameter_values[PAR_MORPH]);  
    
    frontPanel_holdForBuffer();
    frontPanel_sendData(SEQ_CC,SEQ_UNHOLD_VOICE,track);
+
+   if(!frontPanel_flowFailed())
+      (void)frontPanel_flowEnd(FLOW_CH_VOICE_PARAM);
    
 }
  
@@ -518,17 +557,21 @@ void preset_readDrumsetMeta(uint8_t isMorph)
    
    if(isMorph)
    {
-      // bc: extra morph data not associated with a voice. Not sure anything other
-      // than voice decimation and version matters, but kept here for file parity
-      parameters2[PAR_VOICE_DECIMATION_ALL]=parameters2_temp[PAR_VOICE_DECIMATION_ALL];
-      parameters2[NRPN_FINE]=parameters2_temp[NRPN_FINE];
-      parameters2[NRPN_COARSE]=parameters2_temp[NRPN_COARSE];
-      parameters2[NRPN_DATA_ENTRY_COARSE]=parameters2_temp[NRPN_DATA_ENTRY_COARSE];
+      /* FILE LOAD: Keep the morph parameter endpoint image complete. This is
+         endpoint storage only; it does not change live morph destination behavior. */
+      for (i=0;i<END_OF_SOUND_PARAMETERS-END_OF_INDIVIDUAL_VOICE_PARAMS;i++)
+      {
+         parameters2[END_OF_INDIVIDUAL_VOICE_PARAMS+i]=
+            parameters2_temp[END_OF_INDIVIDUAL_VOICE_PARAMS+i];
+      }
       parameters2[PAR_KIT_VERSION]=preset_workingVersion; // version is updated in readToTemp
       
    }
    else
    {
+      if(!frontPanel_flowBegin(FLOW_CH_DRUM_META))
+         return;
+
    // copy values from temp to where they are supposed to be - normal params or morph
     
       for (i=0;i<END_OF_SOUND_PARAMETERS-END_OF_INDIVIDUAL_VOICE_PARAMS;i++)
@@ -568,7 +611,98 @@ void preset_readDrumsetMeta(uint8_t isMorph)
       frontPanel_sendData(CC_2,(uint8_t)(PAR_MAC1_DST2_AMT-128),parameter_values[PAR_MAC1_DST2_AMT]);
       frontPanel_sendData(CC_2,(uint8_t)(PAR_MAC2_DST1_AMT-128),parameter_values[PAR_MAC2_DST1_AMT]);
       frontPanel_sendData(CC_2,(uint8_t)(PAR_MAC2_DST2_AMT-128),parameter_values[PAR_MAC2_DST2_AMT]);
+
+      if(!frontPanel_flowFailed())
+         (void)frontPanel_flowEnd(FLOW_CH_DRUM_META);
    }
+}
+
+//----------------------------------------------------
+static void preset_dumpAutomationTargetsToStm(const uint8_t *params)
+{
+   uint16_t i;
+   uint8_t value, upper, lower;
+
+   /* RESTORE: Resolved automation target sidebands are not ordinary parameter
+      bytes. The caller brackets this helper with SEQ_TMP_KIT_AUTOMATION_PHASE
+      so the STM knows whether these destinations belong to the kit/front
+      endpoint image or the morph automation target endpoint image. */
+   for (i = 0; i < 6; i++)
+   {
+      value = (uint8_t)pgm_read_word(&modTargets[params[PAR_VEL_DEST_1 + i]].param);
+      upper = (uint8_t)(((value & 0x80) >> 7) | (((i) & 0x3f) << 1));
+      lower = value & 0x7f;
+      frontPanel_sendData(CC_VELO_TARGET, upper, lower);
+
+      value = (uint8_t)pgm_read_word(&modTargets[params[PAR_TARGET_LFO1 + i]].param);
+      upper = (uint8_t)(((value & 0x80) >> 7) | (((i) & 0x3f) << 1));
+      lower = value & 0x7f;
+      frontPanel_sendData(CC_LFO_TARGET, upper, lower);
+   }
+
+   for (i = 0; i < 7; i = (uint8_t)(i + 2)) // 0, 2, 4, 6
+   {
+      value = (uint8_t)pgm_read_word(&modTargets[params[PAR_MAC1_DST1 + i]].param);
+      lower = value & 0x7f;
+      upper = (uint8_t)((((i) >> 1) << 2) | (value >> 7));
+      frontPanel_sendData(MACRO_CC, upper, lower);
+   }
+}
+
+//----------------------------------------------------
+void preset_dumpNormalEndpointsToStm()
+{
+   preset_dumpEndpointsToStm(SEQ_TMP_KIT_ENDPOINT_BOTH);
+}
+
+//----------------------------------------------------
+static void preset_dumpEndpointsToStm(uint8_t endpointMode)
+{
+   uint16_t i;
+
+   /* RESTORE: Endpoint capture BEGIN. The data byte selects which normal
+      endpoint image the STM clears and receives. This is used both for
+      copy-to-temp full dumps and file-load normal endpoint storage. */
+   frontPanel_sendData(SEQ_CC, SEQ_TMP_KIT_ENDPOINT_BEGIN, endpointMode);
+
+   if(endpointMode != SEQ_TMP_KIT_ENDPOINT_MORPH_ONLY)
+   {
+      // 1. Send parameter_values[] (Original/Front Panel endpoints)
+      for (i = 0; i < END_OF_SOUND_PARAMETERS; i++)
+      {
+         if (i < 128)
+            frontPanel_sendData(PRF_RESTORE_PARAM_CC, (uint8_t)i, parameter_values[i]);
+         else
+            frontPanel_sendData(PRF_RESTORE_PARAM_CC2, (uint8_t)(i - 128), parameter_values[i]);
+      }
+
+      /* RESTORE: Resolved automation targets for parameter_values[] are bracketed
+         immediately after the kit/front endpoint bytes they describe. */
+      frontPanel_sendData(SEQ_CC, SEQ_TMP_KIT_AUTOMATION_PHASE, SEQ_TMP_KIT_AUTOMATION_FRONT_ENDPOINT);
+      preset_dumpAutomationTargetsToStm(parameter_values);
+   }
+
+   if(endpointMode != SEQ_TMP_KIT_ENDPOINT_FRONT_ONLY)
+   {
+      // 2. Send parameters2[] (Morph parameter endpoints)
+      for (i = 0; i < END_OF_SOUND_PARAMETERS; i++)
+      {
+         if (i < 128)
+            frontPanel_sendData(PRF_RESTORE_MORPH_CC, (uint8_t)i, parameters2[i]);
+         else
+            frontPanel_sendData(PRF_RESTORE_MORPH_CC2, (uint8_t)(i - 128), parameters2[i]);
+      }
+
+      /* RESTORE: Resolved automation targets for parameters2[] are sent as the
+         morph automation target endpoint image, separate from kit/front endpoints. */
+      frontPanel_sendData(SEQ_CC, SEQ_TMP_KIT_AUTOMATION_PHASE, SEQ_TMP_KIT_AUTOMATION_MORPH_ENDPOINT);
+      preset_dumpAutomationTargetsToStm(parameters2);
+   }
+
+   frontPanel_sendData(SEQ_CC, SEQ_TMP_KIT_AUTOMATION_PHASE, SEQ_TMP_KIT_AUTOMATION_NONE);
+
+   /* RESTORE: Handshake END. Inform STM we have finished the dump. */
+   frontPanel_sendData(SEQ_CC, SEQ_TMP_KIT_ENDPOINT_END, 0);
 }
 
 //----------------------------------------------------
@@ -580,7 +714,7 @@ uint8_t preset_loadDrumset(uint8_t presetNr, uint8_t voiceArray, uint8_t isMorph
    UINT bytesRead;
    uint8_t trkNum;
 
-   uart_clearFifo();
+   uart_clearRxFifo();
    frontParser_rxDisable=1;
    
    preset_workingPreset=presetNr;
@@ -599,6 +733,7 @@ uint8_t preset_loadDrumset(uint8_t presetNr, uint8_t voiceArray, uint8_t isMorph
    if(!bytesRead)
       goto closeFile;
    
+   frontPanel_sendData(SEQ_CC,SEQ_FILE_BEGIN,WTYPE_KIT);
    preset_readKitToTemp(isMorph);
 
    
@@ -626,6 +761,10 @@ uint8_t preset_loadDrumset(uint8_t presetNr, uint8_t voiceArray, uint8_t isMorph
    {
       preset_readDrumsetMeta(isMorph);
    }
+
+   preset_dumpEndpointsToStm(isMorph
+                             ? SEQ_TMP_KIT_ENDPOINT_MORPH_ONLY
+                             : SEQ_TMP_KIT_ENDPOINT_FRONT_ONLY);
    
    frontPanel_sendData(SEQ_CC,SEQ_FILE_DONE,WTYPE_KIT);
    
@@ -641,7 +780,7 @@ closeFile:
    f_close((FIL*)&preset_File);
    
    frontParser_rxDisable=0;
-   uart_clearFifo();
+   uart_clearRxFifo();
    
    return 0;
 }
@@ -1746,7 +1885,7 @@ uint8_t preset_loadPattern(uint8_t presetNr, uint8_t voiceArray)
    uint8_t trkNum;
    uint8_t patNum;
 
-   uart_clearFifo();
+   uart_clearRxFifo();
    frontParser_rxDisable=1;
    
    preset_workingPreset=presetNr;
@@ -1774,6 +1913,7 @@ uint8_t preset_loadPattern(uint8_t presetNr, uint8_t voiceArray)
    lcd_home();
    lcd_string_F(PSTR("Loading Patrn"));
    
+   frontPanel_sendData(SEQ_CC,SEQ_FILE_BEGIN,WTYPE_PATTERN);
    frontPanel_sendData(SEQ_CC,SEQ_EUKLID_RESET,0x01);
    
    // bc - NB: if enabled, this will lock the track
@@ -1838,7 +1978,7 @@ closeFile:
    
    _delay_ms(50);
    frontParser_rxDisable=0;
-   uart_clearFifo();
+   uart_clearRxFifo();
    
    return 0;
 }
@@ -1863,6 +2003,10 @@ void preset_morph(uint8_t voiceArray, uint8_t morph)
 {
    uint8_t i, k;
    uint8_t *parArray;
+
+   if(frontParser_isRestoreActive())
+      return;
+
    if (morph>=127)
       morph=255;
    else
@@ -2031,7 +2175,7 @@ void preset_saveAll(uint8_t presetNr, uint8_t isAll)
       remain -=siz;
    }
 
-   	// save morph target
+   // save morph parameter endpoint
    preset_writeDrumsetData(2);
 
    // check remain from drumkit data
@@ -2073,8 +2217,16 @@ uint8_t preset_loadAll(uint8_t presetNr, uint8_t voiceArray)
    uint8_t trkNum;
    uint8_t patNum;
    uint8_t i;
+   uint8_t flowSessionStarted=0;
+   uint8_t flowSessionOk=1;
+   uint8_t fileBeginSent=0;
+   uint8_t fileDoneSent=0;
+   uint8_t menuEndpointsSaved=0;
 
-   uart_clearFifo();
+   uart_clearRxFifo();
+   if(!frontPanel_flowBeginSession())
+      return 1;
+   flowSessionStarted=1;
    frontParser_rxDisable=1;
    
    preset_workingPreset=presetNr;
@@ -2085,8 +2237,12 @@ uint8_t preset_loadAll(uint8_t presetNr, uint8_t voiceArray)
    
    //open the file
    FRESULT res = f_open((FIL*)&preset_File,filename,FA_OPEN_EXISTING | FA_READ);
-   if(res!=FR_OK)
+   if(res!=FR_OK) {
+      (void)frontPanel_flowEndSession();
+      frontParser_rxDisable=0;
+      uart_clearRxFifo();
       return 1; //file open error... maybe the file does not exist?
+   }
    
 	//first the preset name
    f_read((FIL*)&preset_File,(void*)preset_currentName,8,&bytesRead);
@@ -2099,6 +2255,14 @@ uint8_t preset_loadAll(uint8_t presetNr, uint8_t voiceArray)
       goto closeFile;
    
    preset_workingVersion = version;
+   frontPanel_sendData(SEQ_CC,SEQ_FILE_BEGIN,WTYPE_ALL);
+   fileBeginSent=1;
+
+   if(preset_shouldPreserveMenuEndpointsDuringFileLoad())
+   {
+      preset_saveMenuEndpointsDuringFileLoad();
+      menuEndpointsSaved=1;
+   }
    
    if( (preset_workingVoiceArray>=0x7f) || (preset_workingVoiceArray==0x7f) )
    {
@@ -2182,6 +2346,17 @@ uint8_t preset_loadAll(uint8_t presetNr, uint8_t voiceArray)
       preset_readDrumsetMeta(0);
       preset_readDrumsetMeta(1);
    }
+
+   preset_dumpEndpointsToStm(SEQ_TMP_KIT_ENDPOINT_BOTH);
+
+   /* TEMP PATTERN: .all/.prf loads still dump the loaded endpoints to STM normal
+      storage, but temp playback keeps AVR menu endpoint arrays from the active
+      temporary image until playback leaves the temporary pattern. */
+   if(menuEndpointsSaved)
+   {
+      preset_restoreMenuEndpointsDuringFileLoad();
+      menuEndpointsSaved=0;
+   }
    
    for (trkNum=0;trkNum<NUM_TRACKS;trkNum++)
    {
@@ -2196,6 +2371,7 @@ uint8_t preset_loadAll(uint8_t presetNr, uint8_t voiceArray)
    }
 
    frontPanel_sendData(SEQ_CC,SEQ_FILE_DONE,WTYPE_ALL);
+   fileDoneSent=1;
    
 	//force complete repaint
    menu_repaintAll();
@@ -2205,14 +2381,25 @@ uint8_t preset_loadAll(uint8_t presetNr, uint8_t voiceArray)
 #endif
 
 closeFile:
+   if(menuEndpointsSaved)
+   {
+      preset_restoreMenuEndpointsDuringFileLoad();
+      menuEndpointsSaved=0;
+   }
+
 	//close the file handle
    f_close((FIL*)&preset_File);
+
+   if(fileBeginSent && !fileDoneSent)
+      frontPanel_sendData(SEQ_CC,SEQ_FILE_DONE,WTYPE_ALL);
    
    _delay_ms(50);
+   if(flowSessionStarted)
+      flowSessionOk = frontPanel_flowEndSession();
    frontParser_rxDisable=0;
-   uart_clearFifo();
+   uart_clearRxFifo();
    
-   return 0;
+   return flowSessionOk ? 0 : 1;
 }
 
    
@@ -2226,8 +2413,16 @@ uint8_t preset_loadPerf(uint8_t presetNr, uint8_t voiceArray)
    uint8_t version=0;
    uint8_t trkNum;
    uint8_t patNum;
+   uint8_t flowSessionStarted=0;
+   uint8_t flowSessionOk=1;
+   uint8_t fileBeginSent=0;
+   uint8_t fileDoneSent=0;
+   uint8_t menuEndpointsSaved=0;
 
-   uart_clearFifo();
+   uart_clearRxFifo();
+   if(!frontPanel_flowBeginSession())
+      return 1;
+   flowSessionStarted=1;
    frontParser_rxDisable=1;
    
    preset_workingPreset=presetNr;
@@ -2238,8 +2433,12 @@ uint8_t preset_loadPerf(uint8_t presetNr, uint8_t voiceArray)
    
 	//open the file
    FRESULT res = f_open((FIL*)&preset_File,filename,FA_OPEN_EXISTING | FA_READ);
-   if(res!=FR_OK)
+   if(res!=FR_OK) {
+      (void)frontPanel_flowEndSession();
+      frontParser_rxDisable=0;
+      uart_clearRxFifo();
       return 1; //file open error... maybe the file does not exist?
+   }
    
 	//first the preset name
    f_read((FIL*)&preset_File,(void*)preset_currentName,8,&bytesRead);
@@ -2252,6 +2451,16 @@ uint8_t preset_loadPerf(uint8_t presetNr, uint8_t voiceArray)
       goto closeFile;
    
    preset_workingVersion = version;
+   preset_showLoadingPerf();
+
+   frontPanel_sendData(SEQ_CC,SEQ_FILE_BEGIN,WTYPE_PERFORMANCE);
+   fileBeginSent=1;
+
+   if(preset_shouldPreserveMenuEndpointsDuringFileLoad())
+   {
+      preset_saveMenuEndpointsDuringFileLoad();
+      menuEndpointsSaved=1;
+   }
    
    if(preset_workingVoiceArray>=0x3f) // all voices - load perf metadata too
    {
@@ -2312,9 +2521,7 @@ uint8_t preset_loadPerf(uint8_t presetNr, uint8_t voiceArray)
 	//close the file handle
    f_close((FIL*)&preset_File);
    
-   lcd_clear();
-   lcd_home();
-   lcd_string_F(PSTR("Loading Perf"));
+   preset_showLoadingPerf();
    
    frontPanel_sendData(SEQ_CC,SEQ_EUKLID_RESET,0x01);
    
@@ -2343,11 +2550,39 @@ uint8_t preset_loadPerf(uint8_t presetNr, uint8_t voiceArray)
    
    preset_readKitToTemp(1);
    preset_readKitToTemp(0);
+
+   for (trkNum=0;trkNum<NUM_TRACKS;trkNum++)
+   {
+      if(voiceArray&(0x01<<trkNum))
+      {
+         if(trkNum<6)
+         {
+            frontPanel_sendData(SEQ_CC,SEQ_LOAD_VOICE,trkNum);
+            preset_readDrumVoice(trkNum, 1);
+            preset_readDrumVoice(trkNum, 0);
+         }
+
+         if(trkNum<5)
+            frontPanel_sendData(SEQ_CC,SEQ_UNHOLD_VOICE,trkNum);
+      }
+   }
+
+   frontPanel_sendData(SEQ_CC,SEQ_UNHOLD_VOICE,5);
    
    if( (voiceArray>=0x7f) || (voiceArray==0) )
    {
       preset_readDrumsetMeta(0);
       preset_readDrumsetMeta(1);
+   }
+
+   preset_dumpEndpointsToStm(SEQ_TMP_KIT_ENDPOINT_BOTH);
+
+   /* TEMP PATTERN: forward loaded .prf endpoints to STM normal storage, then
+      restore AVR menu endpoint arrays for the currently-playing temporary kit. */
+   if(menuEndpointsSaved)
+   {
+      preset_restoreMenuEndpointsDuringFileLoad();
+      menuEndpointsSaved=0;
    }
    
    for (trkNum=0;trkNum<NUM_TRACKS;trkNum++)
@@ -2364,19 +2599,31 @@ uint8_t preset_loadPerf(uint8_t presetNr, uint8_t voiceArray)
    }
    
    frontPanel_sendData(SEQ_CC,SEQ_FILE_DONE,WTYPE_PERFORMANCE);
+   fileDoneSent=1;
    
 #else
 	// frontPanel_sendData(PRESET,PRESET_LOAD,presetNr);
 #endif
 
 closeFile:
+   if(menuEndpointsSaved)
+   {
+      preset_restoreMenuEndpointsDuringFileLoad();
+      menuEndpointsSaved=0;
+   }
+
 	//close the file handle
    f_close((FIL*)&preset_File);
+
+   if(fileBeginSent && !fileDoneSent)
+      frontPanel_sendData(SEQ_CC,SEQ_FILE_DONE,WTYPE_PERFORMANCE);
    
+   if(flowSessionStarted)
+      flowSessionOk = frontPanel_flowEndSession();
    frontParser_rxDisable=0;
-   uart_clearFifo();
+   uart_clearRxFifo();
    
-   return 0;
+   return flowSessionOk ? 0 : 1;
 }
 
 //----------------------------------------------------

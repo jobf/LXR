@@ -16,6 +16,7 @@
 //debug
 #include <stdlib.h>
 #include "Hardware/lcd.h"
+#include "Hardware/timebase.h"
 #include <util/atomic.h>
 #include "Preset/PresetManager.h"
 #include <util/delay.h>
@@ -24,6 +25,16 @@
 static uint8_t frontParser_rxCnt=0;
 volatile MidiMsg frontParser_midiMsg;
 static uint16_t frontParser_nrpnNr = 0;
+
+volatile uint8_t frontParser_restoreActive = 0; // RESTORE: True during a canonical parameter dump from STM
+static uint16_t frontParser_restoreCount = 0;
+static uint16_t frontParser_restoreMorphCount = 0;
+// DEBUG
+
+uint8_t frontParser_isRestoreActive(void)
+{
+   return frontParser_restoreActive;
+}
 
 uint8_t frontPanel_sysexMode = 0;
 uint8_t frontParser_sysexCallback = 0;
@@ -61,6 +72,125 @@ uint8_t frontPanel_wait = 0;
 #define NULL_OP 0x00
 uint8_t frontPanel_longData;
 
+#define FLOW_WAIT_TICKS 384
+
+static uint8_t comm_flowActive = 0;
+static uint8_t comm_flowChannel = 0;
+static uint8_t comm_txCredits = 0;
+static uint8_t comm_flowAckPending = 0;
+static uint8_t comm_flowAckChannel = 0;
+static uint8_t comm_flowFailed = 0;
+static uint8_t comm_prfCacheStatusCommand = 0;
+static uint8_t comm_prfCacheStatusValue = PRF_CACHE_REJECTED;
+
+static uint8_t frontPanel_flowIsCommand(uint8_t command)
+{
+   return (command >= SEQ_FLOW_BEGIN) && (command <= SEQ_FLOW_ABORT);
+}
+
+static uint8_t frontPanel_flowUsesCredit(uint8_t status, uint8_t data1)
+{
+   return !(status == SEQ_CC && frontPanel_flowIsCommand(data1));
+}
+
+static uint16_t frontPanel_flowNow()
+{
+   uint16_t now;
+
+   ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+   {
+      now = time_sysTick;
+   }
+
+   return now;
+}
+
+static void frontPanel_handleFlowMessage()
+{
+   uint8_t channel = frontParser_midiMsg.data2;
+   uint8_t credits = 0;
+
+   switch(frontParser_midiMsg.data1)
+   {
+      case SEQ_FLOW_GRANT:
+         channel = (uint8_t)((frontParser_midiMsg.data2 >> 4) & 0x07);
+         credits = (uint8_t)(frontParser_midiMsg.data2 & 0x0f);
+         if(credits == 0)
+            break;
+
+         if(comm_flowAckPending && (channel == comm_flowAckChannel))
+            comm_flowAckPending = 0;
+
+         if(comm_flowActive && (channel == comm_flowChannel))
+         {
+            comm_txCredits = credits;
+            comm_flowFailed = 0;
+         }
+         break;
+
+      case SEQ_FLOW_ABORT:
+         comm_flowActive = 0;
+         comm_txCredits = 0;
+         comm_flowFailed = 1;
+         if(channel == comm_flowAckChannel)
+            comm_flowAckPending = 0;
+         break;
+
+      default:
+         break;
+   }
+}
+
+static uint8_t frontPanel_waitForFlowAck(uint8_t channel)
+{
+   uint16_t start = frontPanel_flowNow();
+
+   while(comm_flowAckPending)
+   {
+      uart_checkAndParse();
+      if((uint16_t)(frontPanel_flowNow() - start) > FLOW_WAIT_TICKS)
+      {
+         frontPanel_sendData(SEQ_CC, SEQ_FLOW_ABORT, channel);
+         comm_flowAckPending = 0;
+         comm_flowActive = 0;
+         comm_txCredits = 0;
+         comm_flowFailed = 1;
+         return 0;
+      }
+   }
+
+   return !comm_flowFailed;
+}
+
+static uint8_t frontPanel_flowSendAndWait(uint8_t command, uint8_t channel)
+{
+   comm_flowAckChannel = channel;
+   comm_flowAckPending = 1;
+   frontPanel_sendData(SEQ_CC, command, channel);
+
+   return frontPanel_waitForFlowAck(channel);
+}
+
+static uint8_t frontPanel_waitForCredit()
+{
+   uint16_t start = frontPanel_flowNow();
+
+   while(comm_flowActive && (comm_txCredits == 0))
+   {
+      uart_checkAndParse();
+      if((uint16_t)(frontPanel_flowNow() - start) > FLOW_WAIT_TICKS)
+      {
+         frontPanel_sendData(SEQ_CC, SEQ_FLOW_ABORT, comm_flowChannel);
+         comm_flowActive = 0;
+         comm_txCredits = 0;
+         comm_flowFailed = 1;
+         return 0;
+      }
+   }
+
+   return !comm_flowFailed;
+}
+
 
 
 //------------------------------------------------------------
@@ -97,7 +227,7 @@ void frontPanel_updatePatternLeds()
 {
    uint8_t trackNr = menu_getActiveVoice(); //max 6 => 0x6 = 0b110
    uint8_t patternNr = menu_getViewedPattern(); //max 7 => 0x07 = 0b111
-   uint8_t value = (uint8_t) ((trackNr << 4) | (patternNr & 0x7));
+   uint8_t value = (uint8_t) ((trackNr << 4) | (patternNr & 0x0f));
    frontPanel_sendData(LED_CC, LED_QUERY_SEQ_TRACK, value);
 }
 //------------------------------------------------------------
@@ -106,7 +236,7 @@ void frontPanel_updateActiveStepLeds()
    /*
    uint8_t trackNr = menu_getActiveVoice(); //max 6 => 0x6 = 0b110
    uint8_t patternNr = menu_getViewedPattern(); //max 7 => 0x07 = 0b111
-   uint8_t value = (uint8_t) ((trackNr << 4) | (patternNr & 0x7));
+   uint8_t value = (uint8_t) ((trackNr << 4) | (patternNr & 0x0f));
    frontPanel_sendData(LED_CC, LED_QUERY_SEQ_TRACK, value);
    */
 }
@@ -115,7 +245,7 @@ void frontPanel_updateSubstepLeds()
 {
    uint8_t trackNr = menu_getActiveVoice(); //max 6 => 0x6 = 0b110
    uint8_t patternNr = menu_getViewedPattern(); //max 7 => 0x07 = 0b111
-   uint8_t value = (uint8_t) ((trackNr << 4) | (patternNr & 0x7));
+   uint8_t value = (uint8_t) ((trackNr << 4) | (patternNr & 0x0f));
    frontPanel_sendData(LED_CC, LED_ALL_SUBSTEP, value);
 }
 //------------------------------------------------------------
@@ -129,6 +259,82 @@ while(frontPanel_wait)
 {
     uart_checkAndParse();
 }
+}
+//------------------------------------------------------------
+uint8_t frontPanel_flowBeginSession()
+{
+   return frontPanel_flowBegin(FLOW_CH_LOAD_SESSION);
+}
+//------------------------------------------------------------
+uint8_t frontPanel_flowEndSession()
+{
+   return frontPanel_flowEnd(FLOW_CH_LOAD_SESSION);
+}
+//------------------------------------------------------------
+uint8_t frontPanel_flowBegin(uint8_t channel)
+{
+   comm_flowActive = (channel != FLOW_CH_LOAD_SESSION);
+   comm_flowChannel = channel;
+   comm_txCredits = 0;
+   comm_flowFailed = 0;
+
+   if(!frontPanel_flowSendAndWait(SEQ_FLOW_BEGIN, channel))
+      return 0;
+
+   if(channel != FLOW_CH_LOAD_SESSION)
+      comm_flowActive = 1;
+
+   return 1;
+}
+//------------------------------------------------------------
+uint8_t frontPanel_flowEnd(uint8_t channel)
+{
+   uint8_t ret = frontPanel_flowSendAndWait(SEQ_FLOW_END, channel);
+
+   if(channel == comm_flowChannel)
+   {
+      comm_flowActive = 0;
+      comm_txCredits = 0;
+   }
+
+   return ret && !comm_flowFailed;
+}
+//------------------------------------------------------------
+uint8_t frontPanel_flowFailed()
+{
+   return comm_flowFailed;
+}
+//------------------------------------------------------------
+void frontPanel_flowAbortSession()
+{
+   frontPanel_sendData(SEQ_CC, SEQ_FLOW_ABORT, FLOW_CH_LOAD_SESSION);
+   comm_flowAckPending = 0;
+   comm_flowActive = 0;
+   comm_txCredits = 0;
+   comm_flowFailed = 1;
+}
+//------------------------------------------------------------
+uint8_t frontPanel_prfCacheBegin(uint8_t fileType)
+{
+   comm_prfCacheStatusCommand = 0;
+   comm_prfCacheStatusValue = PRF_CACHE_REJECTED;
+
+   if(!frontPanel_prfCacheControl(SEQ_PRF_CACHE_BEGIN, fileType))
+      return PRF_CACHE_REJECTED;
+
+   if(comm_prfCacheStatusCommand != SEQ_PRF_CACHE_BEGIN)
+      return PRF_CACHE_REJECTED;
+
+   return comm_prfCacheStatusValue;
+}
+//------------------------------------------------------------
+uint8_t frontPanel_prfCacheControl(uint8_t command, uint8_t fileType)
+{
+   comm_flowAckChannel = FLOW_CH_LOAD_SESSION;
+   comm_flowAckPending = 1;
+   frontPanel_sendData(SEQ_CC, command, fileType);
+
+   return frontPanel_waitForFlowAck(FLOW_CH_LOAD_SESSION);
 }
 //------------------------------------------------------------
 void frontParser_parseNrpn(uint8_t value)
@@ -399,17 +605,52 @@ void frontPanel_parseData(uint8_t data)
                break;
          }
       }
-      else if( (frontParser_rxCnt==0) && !frontParser_rxDisable)
+      else if(frontParser_rxCnt==0)
       {
-      	//parameter nr
-         frontParser_midiMsg.data1 = data;
-         frontParser_rxCnt++;
+         if(!frontParser_rxDisable
+            || (frontParser_midiMsg.status == SEQ_CC)
+            || (frontParser_midiMsg.status == PRF_CACHE_STATUS)
+            || (frontParser_midiMsg.status == PARAM_RESTORE_BEGIN)
+            || (frontParser_midiMsg.status == PARAM_RESTORE_DONE)
+            || (frontParser_midiMsg.status == PRF_RESTORE_PARAM_CC)
+            || (frontParser_midiMsg.status == PRF_RESTORE_PARAM_CC2)
+            || (frontParser_midiMsg.status == PRF_RESTORE_MORPH_CC)
+            || (frontParser_midiMsg.status == PRF_RESTORE_MORPH_CC2))
+         {
+      	   //parameter nr
+            frontParser_midiMsg.data1 = data;
+            frontParser_rxCnt++;
+         }
       }
-      else if (!frontParser_rxDisable)
+      else
       {
       	//parameter value
          frontParser_midiMsg.data2 = data;
          frontParser_rxCnt=0;
+
+         if(frontParser_rxDisable)
+         {
+            if((frontParser_midiMsg.status == SEQ_CC) && frontPanel_flowIsCommand(frontParser_midiMsg.data1))
+               frontPanel_handleFlowMessage();
+            else if(frontParser_midiMsg.status == PRF_CACHE_STATUS)
+            {
+               comm_prfCacheStatusCommand = frontParser_midiMsg.data1;
+               comm_prfCacheStatusValue = frontParser_midiMsg.data2;
+            }
+            else if((frontParser_midiMsg.status == PARAM_RESTORE_BEGIN)
+               || (frontParser_midiMsg.status == PARAM_RESTORE_DONE)
+               || (frontParser_midiMsg.status == PRF_RESTORE_PARAM_CC)
+               || (frontParser_midiMsg.status == PRF_RESTORE_PARAM_CC2)
+               || (frontParser_midiMsg.status == PRF_RESTORE_MORPH_CC)
+               || (frontParser_midiMsg.status == PRF_RESTORE_MORPH_CC2))
+            {
+               /* RESTORE: Allow these messages to fall through to the processor even when rxDisable is true. */
+            }
+            else
+            {
+               return;
+            }
+         }
       	//process the received data
          if(frontParser_midiMsg.status == MIDI_CC) //sound cc data from cortex 
          {
@@ -470,6 +711,13 @@ void frontPanel_parseData(uint8_t data)
                switch(frontParser_midiMsg.data1)
                {
                	
+                  case SEQ_FLOW_BEGIN:
+                  case SEQ_FLOW_GRANT:
+                  case SEQ_FLOW_END:
+                  case SEQ_FLOW_ABORT:
+                     frontPanel_handleFlowMessage();
+                     break;
+
                   case SEQ_SET_PAT_BEAT:
                      parameter_values[PAR_PATTERN_BEAT] = frontParser_midiMsg.data2;
                      menu_repaint();
@@ -498,7 +746,8 @@ void frontPanel_parseData(uint8_t data)
                         led_clearAllBlinkLeds();
                         led_setBlinkLed((uint8_t) (LED_STEP1 + parameter_values[PAR_TRACK_ROTATION]), 1);
                         led_setBlinkLed((uint8_t) (LED_VOICE1 + menu_getActiveVoice()), 1);
-                        led_setBlinkLed((uint8_t) (LED_PART_SELECT1 + menu_getViewedPattern()) ,1);
+                        uint8_t viewedPattern = menu_getViewedPattern();
+                        led_setBlinkLed((uint8_t)((viewedPattern == SEQ_TMP_PATTERN) ? LED_STEP16 : (LED_PART_SELECT1 + viewedPattern)), 1);
                         
                      }
                      break;
@@ -556,8 +805,10 @@ void frontPanel_parseData(uint8_t data)
                   case SEQ_CHANGE_PAT:
                      if(frontParser_midiMsg.data2 > 15) 
                         return;
-                  	//ack message that the sequencer changed to the requested pattern
-                     uint8_t patMsg = frontParser_midiMsg.data2&0x07;
+                 	//ack message that the sequencer changed to the requested pattern
+                     uint8_t patMsg = frontParser_midiMsg.data2;
+                     if(patMsg != SEQ_TMP_PATTERN)
+                        patMsg &= 0x07;
                   	// if a 'perf' or 'all' load locked the kit, un-lock and load
                      if(preset_workingVoiceArray)
                      {
@@ -573,7 +824,7 @@ void frontPanel_parseData(uint8_t data)
                      }
                      preset_workingVoiceArray = 0;
                      }
-                     led_setBlinkLed((uint8_t)(LED_PART_SELECT1+patMsg),0);
+                     led_setBlinkLed((uint8_t)((patMsg == SEQ_TMP_PATTERN) ? LED_STEP16 : (LED_PART_SELECT1+patMsg)),0);
                   	//clear last pattern led
                   	
                      if( (parameter_values[PAR_FOLLOW]) ) {
@@ -607,9 +858,9 @@ void frontPanel_parseData(uint8_t data)
                      
                      break;
                   case SEQ_RUN_STOP:
-                  	// --AS This tells the front that the sequencer has started/stopped due to MTC msg
+                 	// --AS This tells the front that the sequencer has started/stopped due to MTC msg
                   	// we simply use this to turn on/off the led and cause the next press of start
-                  	// button to act properly
+                 	// button to act properly
                      buttonHandler_setRunStopState(frontParser_midiMsg.data2);
                      break;
                	
@@ -674,6 +925,24 @@ void frontPanel_parseData(uint8_t data)
             
             /* -bc- additions to front interpreter start here*/
             //-------------------------------------------------
+            /* RESTORE PUSH-UP PROCESS (AVR Side)
+               This mechanism handles the incoming parameter dump from STM32.
+
+               Handshake Logic:
+               1. AVR receives PARAM_RESTORE_BEGIN.
+                  - Sets frontParser_restoreActive = 1.
+                  - Sends PARAM_RESTORE_READY back to STM.
+               2. While frontParser_restoreActive is 1, frontPanel_sendData() suppresses all 
+                  outbound parameter traffic to prevent feedback loops (where restored display 
+                  values are misinterpreted as user edits and sent back to STM).
+               3. AVR receives PRF_RESTORE_PARAM_CC/CC2 messages and updates parameter_values[].
+                  - Crucially, it does NOT update parameters2[] (morph parameter endpoint) to avoid
+                    corrupting the morph state during a display-only synchronization.
+               4. AVR receives PARAM_RESTORE_DONE.
+                  - Calls menu_repaintAll() to update the display.
+                  - Sends PARAM_RESTORE_ACK back to STM.
+                  - Clears frontParser_restoreActive = 0.
+            */
             else if(frontParser_midiMsg.status == PARAM_CC)
             {
                parameter_values[frontParser_midiMsg.data1]=frontParser_midiMsg.data2;
@@ -688,6 +957,71 @@ void frontPanel_parseData(uint8_t data)
                parameters2[frontParser_midiMsg.data1+128]=frontParser_midiMsg.data2;
                menu_repaint();
             
+            }
+            else if(frontParser_midiMsg.status == PARAM_RESTORE_BEGIN)
+            {
+               // RESTORE: Start of a canonical parameter dump from STM.
+               // lcd_setcursor(0,0);
+               // lcd_string_F(PSTR("RESTORE BEGIN   "));
+               frontParser_restoreActive = 1;
+               frontParser_restoreCount = 0;
+               // Inform STM we are ready to receive and have suppressed outbound traffic.
+               frontPanel_sendData(PARAM_RESTORE_READY, 0, 0);
+            }
+            else if(frontParser_midiMsg.status == PRF_RESTORE_PARAM_CC)
+            {
+               // RESTORE: Update main parameters only. Do not touch parameters2 (morph parameter endpoint)
+               // to avoid corrupting morph state during a display-only synchronization.
+               parameter_values[frontParser_midiMsg.data1]=frontParser_midiMsg.data2;
+               frontParser_restoreCount++;
+            }
+            else if(frontParser_midiMsg.status == PRF_RESTORE_PARAM_CC2)
+            {
+               uint16_t paramNr = (uint16_t)(frontParser_midiMsg.data1+128);
+               if(paramNr < NUM_PARAMS)
+               {
+                  parameter_values[paramNr]=frontParser_midiMsg.data2;
+                  frontParser_restoreCount++;
+                  // RESTORE: Parameters2 mirroring explicitly removed for restore dumps.
+               }
+            }
+            else if(frontParser_midiMsg.status == PRF_RESTORE_MORPH_CC)
+            {
+               // RESTORE: Morph-specific restore messages still update parameters2.
+               if(frontParser_midiMsg.data1 < END_OF_SOUND_PARAMETERS)
+               {
+                  parameters2[frontParser_midiMsg.data1]=frontParser_midiMsg.data2;
+                  frontParser_restoreCount++;
+                  frontParser_restoreMorphCount++;
+               }
+            }
+            else if(frontParser_midiMsg.status == PRF_RESTORE_MORPH_CC2)
+            {
+               uint16_t paramNr = (uint16_t)(frontParser_midiMsg.data1+128);
+               if(paramNr < END_OF_SOUND_PARAMETERS)
+               {
+                  parameters2[paramNr]=frontParser_midiMsg.data2;
+                  frontParser_restoreCount++;
+                  frontParser_restoreMorphCount++;
+               }
+            }
+            else if(frontParser_midiMsg.status == PARAM_RESTORE_DONE)
+            {
+               // RESTORE: End of dump. Repaint the full menu to reflect new values.
+               // char text[17];
+               // sprintf(text, "M%d D%d       ", frontParser_restoreMorphCount, frontParser_restoreCount);
+               // lcd_setcursor(0,0);
+               // lcd_string(text);
+
+               menu_repaintAll();
+               // Inform STM we have finished and re-enabled normal operation.
+               frontPanel_sendData(PARAM_RESTORE_ACK, 0, 0);
+               frontParser_restoreActive = 0;
+            }
+            else if(frontParser_midiMsg.status == PRF_CACHE_STATUS)
+            {
+               comm_prfCacheStatusCommand = frontParser_midiMsg.data1;
+               comm_prfCacheStatusValue = frontParser_midiMsg.data2;
             }
             
             else if(frontParser_midiMsg.status == BANK_CHANGE_CC)
@@ -724,26 +1058,8 @@ void frontPanel_parseData(uint8_t data)
             // morph operation
             else if( (frontParser_midiMsg.status == MORPH_CC)||(frontParser_midiMsg.status == VOICE_MORPH) )
             {  
-               // morph is a low-priority opertaion (because we might be getting a LOT
-               // from the Mod Wheel) - if we get a bank change or program change, 
-               // we cache Morph while those happen
-               
-               if(frontPanel_longOp!=NULL_OP)
-               {
-                  frontPanel_morphArray = frontParser_midiMsg.data1;
-                  frontPanel_longData=(uint8_t)(frontParser_midiMsg.data2<<1);
-                  frontPanel_morphAvail=1;
-               }
-               else
-               {
-                  // this is a time-consuming operation, cache it and deal
-                  // with only one per loop of main()
-                  frontPanel_longOp=MORPH_OP;
-                  
-                  frontPanel_morphArray = frontParser_midiMsg.data1;
-                  // bit shift from MIDI CC values
-                  frontPanel_longData=(uint8_t)(frontParser_midiMsg.data2<<1);
-               }
+               /* STM owns live morph computation. Keep these legacy opcodes
+                  inert so they cannot trigger AVR-side preset_morph(). */
             }
             
             
@@ -869,15 +1185,15 @@ void frontPanel_parseData(uint8_t data)
                      break;
                   case LCD_PRINT_SCREEN:
                      {
-                        
-                        char text[8];
-                        lcd_clear();
-                        lcd_home();
-                        lcd_string_F(PSTR("cortex says"));
-                        lcd_setcursor(0,2);
-                        itoa((int)frontParser_midiMsg.data2,text,10);
-                        lcd_string(text);
-                        _delay_ms(2000);
+                        // This was possibly added by some hallucinating LLM, probably Gemini. Should never happen.
+                        // char text[8];
+                        // lcd_clear();
+                        // lcd_home();
+                        // lcd_string_F(PSTR("cortex says"));
+                        // lcd_setcursor(0,2);
+                        // itoa((int)frontParser_midiMsg.data2,text,10);
+                        // lcd_string(text);
+                        // _delay_ms(2000);
                      }
                      break;
                }						
@@ -972,17 +1288,8 @@ void midiMsg_checkLongOps()
       
       else if (frontPanel_longOp==MORPH_OP)
       {
-         parameter_values[PAR_MORPH]=frontPanel_longData;
-         preset_morph(frontPanel_morphArray,frontPanel_longData);
-         morphValue=frontPanel_longData;
-         menu_repaint();
-         if(frontPanel_morphAvail)
-         {
-            frontPanel_longOp=MORPH_OP;
-            frontPanel_morphAvail=0;
-         }
-         else
-            frontPanel_longOp=NULL_OP;
+         frontPanel_morphAvail=0;
+         frontPanel_longOp=NULL_OP;
       }
       
       else
@@ -1009,15 +1316,39 @@ void frontPanel_sendMidiMsg(MidiMsg msg)
 //------------------------------------------------------------
 void frontPanel_sendData(uint8_t status, uint8_t data1, uint8_t data2)
 {
-	//we need atomic acess, otherwise the LFO will interrupt message sending
-	ATOMIC_BLOCK(ATOMIC_RESTORESTATE) 
-	{
-		while(uart_putc(status) == 0); 
-		//data 1 - parameter number
-		while(uart_putc(data1) == 0);
-		//data 2 - value	
-		while(uart_putc(data2) == 0);
-	}		
+   /* RESTORE: Suppress outbound traffic while a parameter restore transaction is active
+      to prevent feedback loops where pushed-up display values are sent back as authoritative edits.
+      Allow READY and ACK messages to pass through. */
+   if(frontParser_restoreActive && status != PARAM_RESTORE_READY && status != PARAM_RESTORE_ACK)
+   {
+      return;
+   }
+
+   uint8_t queued = 0;
+   uint8_t usesCredit = (uint8_t)(comm_flowActive && frontPanel_flowUsesCredit(status, data1));
+
+   if(usesCredit && !frontPanel_waitForCredit())
+      return;
+
+   while(!queued)
+   {
+      while(uart_txFree() < 3);
+
+      // Keep the three-byte message contiguous, but never wait with interrupts masked.
+      ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
+      {
+         if(uart_txFree() >= 3)
+         {
+            (void)uart_putc(status);
+            (void)uart_putc(data1);
+            (void)uart_putc(data2);
+            queued = 1;
+         }
+      }
+   }
+
+   if(usesCredit && (comm_txCredits > 0))
+      comm_txCredits--;
 }
 //------------------------------------------------------------
 void frontPanel_sendByte(uint8_t data)

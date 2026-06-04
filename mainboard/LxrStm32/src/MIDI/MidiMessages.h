@@ -582,6 +582,17 @@ byte3, data2 byte: xbbbbbbb : b=macro mod target value lower 7 bits or top level
 #define FRONT_ARM_AUTOMATION_STEP		0xbf	// status - stepNr - track | OnOff
 
 #define SAMPLE_CC						      0xc0
+#define PRF_RESTORE_PARAM_CC          0xc1
+#define PRF_RESTORE_PARAM_CC2         0xc2
+#define PRF_RESTORE_MORPH_CC          0xc3
+#define PRF_RESTORE_MORPH_CC2         0xc4
+#define PRF_CACHE_STATUS              0xc5
+#define PARAM_RESTORE_DONE            0xc6
+#define PARAM_RESTORE_BEGIN           0xc7
+#define PARAM_RESTORE_READY           0xc8
+#define PARAM_RESTORE_ACK             0xc9
+#define PRF_CACHE_REJECTED            0x00
+#define PRF_CACHE_ACCEPTED            0x01
 #define FRONT_SAMPLE_START_UPLOAD 		0x01
 #define FRONT_SAMPLE_COUNT		 		   0x02
 
@@ -610,6 +621,7 @@ byte3, data2 byte: xbbbbbbb : b=macro mod target value lower 7 bits or top level
 #define FRONT_SEQ_MUTE_TRACK			   0x09
 #define FRONT_SEQ_UNMUTE_TRACK			0x0a
 #define FRONT_SEQ_CHANGE_PAT			   0x0b	/**< the user requested a new pattern. send the same message back to the front as ack that the new pattern is loaded*/
+#define FRONT_SEQ_CHANGE_TMP_PAT		   0x0e	/**< request seq_tmpPattern as a temporary ninth performance pattern */
 #define FRONT_SEQ_ROLL_ON			   	0x0c	/**< start roll for voice data2*/
 #define FRONT_SEQ_ROLL_OFF			   	0x0d	/**< stop roll for voice data2*/
 #define FRONT_SEQ_REQUEST_STEP_PARAMS 	0x0f
@@ -678,6 +690,7 @@ byte3, data2 byte: xbbbbbbb : b=macro mod target value lower 7 bits or top level
 #define FRONT_SEQ_LOAD_VOICE             0x48
 #define FRONT_SEQ_UNHOLD_VOICE             0x49
 #define FRONT_SEQ_SOM_MODE_ON_OFF          0x4a
+#define FRONT_SEQ_FILE_BEGIN             0x4f
 #define FRONT_SEQ_LOAD_FAST             0x50
 #define FRONT_SEQ_FILE_DONE             0x51
 #define FRONT_SEQ_TRACK_NOTE1		0x52
@@ -688,6 +701,34 @@ byte3, data2 byte: xbbbbbbb : b=macro mod target value lower 7 bits or top level
 #define FRONT_SEQ_TRACK_NOTE6		0x57
 #define FRONT_SEQ_TRACK_NOTE7		0x58
 #define FRONT_SEQ_MIDI_CHAN_OFF         0x59
+#define FRONT_SEQ_FLOW_BEGIN            0x5a
+#define FRONT_SEQ_FLOW_GRANT            0x5b
+#define FRONT_SEQ_FLOW_END              0x5c
+#define FRONT_SEQ_FLOW_ABORT            0x5d
+#define FRONT_SEQ_PRF_CACHE_BEGIN       0x5e
+#define FRONT_SEQ_PRF_PENDING_BEGIN     0x5f
+#define FRONT_SEQ_PRF_PENDING_DONE      0x60
+#define FRONT_SEQ_PRF_CACHE_ABORT       0x61
+#define FRONT_SEQ_PRF_AVR_SNAPSHOT_BEGIN 0x62
+#define FRONT_SEQ_PRF_AVR_SNAPSHOT_END   0x63
+#define FRONT_SEQ_PRF_RESTORE_AVR_LIVE   0x64
+#define FRONT_SEQ_TMP_KIT_ENDPOINT_BEGIN 0x65
+#define FRONT_SEQ_TMP_KIT_ENDPOINT_END   0x66
+#define FRONT_SEQ_TMP_KIT_AUTOMATION_PHASE 0x67
+#define FRONT_SEQ_SET_GLOBAL_MORPH       0x68
+
+#define FRONT_SEQ_TMP_KIT_ENDPOINT_BOTH 0x00
+#define FRONT_SEQ_TMP_KIT_ENDPOINT_FRONT_ONLY 0x01
+#define FRONT_SEQ_TMP_KIT_ENDPOINT_MORPH_ONLY 0x02
+
+#define FRONT_SEQ_TMP_KIT_AUTOMATION_NONE 0x00
+#define FRONT_SEQ_TMP_KIT_AUTOMATION_FRONT_ENDPOINT 0x01
+#define FRONT_SEQ_TMP_KIT_AUTOMATION_MORPH_ENDPOINT 0x02
+
+#define FLOW_CH_LOAD_SESSION            0x00
+#define FLOW_CH_GLOBALS                 0x01
+#define FLOW_CH_VOICE_PARAM             0x02
+#define FLOW_CH_DRUM_META               0x03
 
 //codec control messages
 #define EQ_ON_OFF						0x01
