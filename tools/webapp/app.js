@@ -452,7 +452,6 @@ function buildVoiceSection(voice) {
 
 // --- Global / sequencer section ---
 
-const SEQ_TRACKS = ['Drum 1', 'Drum 2', 'Drum 3', 'Snare', 'Cymbal', 'Hihat', 'Track 7'];
 const muteState = new Array(7).fill(false);
 
 function buildSeqSlider(label, subCmd, min = 0, max = 127) {
@@ -511,6 +510,16 @@ function buildGlobToggle(label, subCmd) {
     return el;
 }
 
+function buildSeqParam({ label, subCmd, type, options, send }) {
+    if (type === 'slider')     return buildSeqSlider(label, subCmd);
+    if (type === 'toggle')     return buildSeqToggle(label, subCmd);
+    if (type === 'globToggle') return buildGlobToggle(label, subCmd);
+    const onChange = send === 'globalMidiChan'
+        ? v => midi.setGlobalMidiChan(v)
+        : v => midi.seqCC(subCmd, v);
+    return buildSeqSelect(label, options, onChange, subCmd);
+}
+
 function buildToggle(label, onChange) {
     const wrap = document.createElement('div');
     wrap.className = 'param';
@@ -550,15 +559,7 @@ function buildGlobalSection() {
 
     const patGrid = document.createElement('div');
     patGrid.className = 'param-grid';
-    patGrid.appendChild(buildSeqSlider('Shuffle',          0x25));
-    patGrid.appendChild(buildSeqSlider('Quantise',         0x22));
-    patGrid.appendChild(buildSeqToggle('Transpose On/Off', 0x44));
-    patGrid.appendChild(buildSeqSlider('Loop',             0x45));
-    patGrid.appendChild(buildSeqSlider('Pattern Beat',     0x1d));
-    patGrid.appendChild(buildSeqSlider('Pattern Next',     0x1e));
-    patGrid.appendChild(buildSeqToggle('Record',           0x1b));
-    patGrid.appendChild(buildSeqToggle('Bar Reset',        0x32));
-    patGrid.appendChild(buildSeqToggle('Erase',            0x33));
+    for (const e of SEQ_PARAMS.Pattern) patGrid.appendChild(buildSeqParam(e));
     patGroup.appendChild(patGrid);
     body.appendChild(patGroup);
 
@@ -785,10 +786,7 @@ function buildGlobalSection() {
 
     const rollGrid = document.createElement('div');
     rollGrid.className = 'param-grid';
-    rollGrid.appendChild(buildSeqSlider('Rate',     0x11));
-    rollGrid.appendChild(buildSeqSlider('Mode',     0x42));
-    rollGrid.appendChild(buildSeqSlider('Note',     0x40));
-    rollGrid.appendChild(buildSeqSlider('Velocity', 0x41));
+    for (const e of SEQ_PARAMS.Roll) rollGrid.appendChild(buildSeqParam(e));
 
     // Skip First Roll toggle — uses ROLL_MODE_FIRST_ON/OFF encoding in subCmd 0x42
     {
@@ -827,23 +825,7 @@ function buildGlobalSection() {
     const globalGrid = document.createElement('div');
     globalGrid.className = 'param-grid';
 
-    const PPQ_OPTIONS = [{label: '1 PPQ', value: 0}, {label: '4 PPQ', value: 1}, {label: '8 PPQ', value: 2}, {label: '16 PPQ', value: 3}, {label: '32 PPQ', value: 4}];
-    const CHAN_OPTIONS = [{label: 'Off', value: 0}, ...Array.from({length: 16}, (_, i) => ({label: `Ch ${i+1}`, value: i+1}))];
-
-    globalGrid.appendChild(buildSeqSlider('MIDI Routing',    0x2f));
-    globalGrid.appendChild(buildSeqSlider('MIDI TX Filter',  0x30));
-    globalGrid.appendChild(buildSeqSlider('MIDI RX Filter',  0x31));
-    globalGrid.appendChild(buildSeqSelect('Global MIDI Ch',  CHAN_OPTIONS, v => midi.setGlobalMidiChan(v), 0x2d));
-    globalGrid.appendChild(buildSeqToggle('PC Time Mode',    0x3b));
-    globalGrid.appendChild(buildSeqToggle('Trigger Gate Mode', 0x39));
-    globalGrid.appendChild(buildSeqSelect('Trigger In PPQ',  PPQ_OPTIONS, v => midi.seqCC(0x36, v), 0x36));
-    globalGrid.appendChild(buildSeqSelect('Trigger Out1 PPQ',PPQ_OPTIONS, v => midi.seqCC(0x37, v), 0x37));
-    globalGrid.appendChild(buildSeqSelect('Trigger Out2 PPQ',PPQ_OPTIONS, v => midi.seqCC(0x38, v), 0x38));
-    globalGrid.appendChild(buildGlobToggle('Fetch',             FRONT_GLOB_FETCH));
-    globalGrid.appendChild(buildGlobToggle('Follow',            FRONT_GLOB_FOLLOW));
-    globalGrid.appendChild(buildGlobToggle('Screensaver',       FRONT_GLOB_SCREENSAVER));
-    globalGrid.appendChild(buildGlobToggle('Shift Mode',        FRONT_GLOB_SHIFT_MODE));
-    globalGrid.appendChild(buildGlobToggle('Load Perf on Bank', FRONT_GLOB_LOAD_PERF));
+    for (const e of SEQ_PARAMS.GlobalSettings) globalGrid.appendChild(buildSeqParam(e));
    
     globalGroup.appendChild(globalGrid);
     body.appendChild(globalGroup);
@@ -1155,13 +1137,6 @@ function buildEuklidSection() {
     const dGrid = document.createElement('div');
     dGrid.className = 'param-grid';
 
-    const EUKLID_DEFS = [
-        { label: 'Length',            min: 1, max: 16, type: 0 },
-        { label: 'Steps',             min: 1, max: 16, type: 1 },
-        { label: 'Rotation',          min: 0, max: 15, type: 2 },
-        { label: 'Sub-step Rotation', min: 0, max: 15, type: 3 },
-    ];
-
     for (const { label, min, max, type } of EUKLID_DEFS) {
         const wrap = document.createElement('div');
         wrap.className = 'param';
@@ -1256,12 +1231,6 @@ function buildTrackParamsSection() {
     const dGrid = document.createElement('div');
     dGrid.className = 'param-grid';
 
-    const TRACK_PARAM_DEFS = [
-        { label: 'Scale',           min: 0, max: 7,   type: 0 },
-        { label: 'Rotation',        min: 0, max: 15,  type: 1 },
-        { label: 'Transpose Amt',   min: 0, max: 127, type: 2 },
-    ];
-
     for (const { label, min, max, type } of TRACK_PARAM_DEFS) {
         const wrap = document.createElement('div');
         wrap.className = 'param';
@@ -1323,10 +1292,7 @@ function buildSomSection() {
 
     const globalGrid = document.createElement('div');
     globalGrid.className = 'param-grid';
-    globalGrid.appendChild(buildSeqToggle('SOM Mode', 0x4a));
-    globalGrid.appendChild(buildSeqSlider('X',    0x29));
-    globalGrid.appendChild(buildSeqSlider('Y',    0x2a));
-    globalGrid.appendChild(buildSeqSlider('Flux', 0x2b));
+    for (const e of SEQ_PARAMS.SOM) globalGrid.appendChild(buildSeqParam(e));
     globalGroup.appendChild(globalGrid);
     body.appendChild(globalGroup);
 

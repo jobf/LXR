@@ -637,3 +637,82 @@ const VOICE_RANGES = [
     { start: 141, end: 175 },  // voice 5 - Cymbal
     { start: 176, end: 210 },  // voice 6 - HH
 ];
+
+// --- Track / sequencer labels ---
+
+const SEQ_TRACKS = ['Drum 1', 'Drum 2', 'Drum 3', 'Snare', 'Cymbal', 'Hihat', 'Track 7'];
+
+// Euclidean param types: index matches paramType arg to midi.setEuklid()
+const EUKLID_DEFS = [
+    { label: 'Length',            min: 1, max: 16, type: 0 },
+    { label: 'Steps',             min: 1, max: 16, type: 1 },
+    { label: 'Rotation',          min: 0, max: 15, type: 2 },
+    { label: 'Sub-step Rotation', min: 0, max: 15, type: 3 },
+];
+
+// Track param types: index matches paramType arg to midi.setTrackParam()
+const TRACK_PARAM_DEFS = [
+    { label: 'Scale',         min: 0, max: 7,   type: 0 },
+    { label: 'Rotation',      min: 0, max: 15,  type: 1 },
+    { label: 'Transpose Amt', min: 0, max: 127, type: 2 },
+];
+
+// --- SEQ_CC / GLOB_CC option lists ---
+
+const PPQ_OPTIONS = [
+    { label: '1 PPQ',  value: 0 },
+    { label: '4 PPQ',  value: 1 },
+    { label: '8 PPQ',  value: 2 },
+    { label: '16 PPQ', value: 3 },
+    { label: '32 PPQ', value: 4 },
+];
+
+const CHAN_OPTIONS = [
+    { label: 'Off', value: 0 },
+    ...Array.from({ length: 16 }, (_, i) => ({ label: `Ch ${i + 1}`, value: i + 1 })),
+];
+
+// SEQ_CC and GLOB_CC param definitions, grouped by section.
+// type: 'slider' | 'toggle' | 'select' | 'globToggle'
+// send: 'globalMidiChan' overrides seqCC for 'select' entries
+const SEQ_PARAMS = {
+    Pattern: [
+        { label: 'Shuffle',          subCmd: 0x25, type: 'slider' },
+        { label: 'Quantise',         subCmd: 0x22, type: 'slider' },
+        { label: 'Transpose On/Off', subCmd: 0x44, type: 'toggle' },
+        { label: 'Loop',             subCmd: 0x45, type: 'slider' },
+        { label: 'Pattern Beat',     subCmd: 0x1d, type: 'slider' },
+        { label: 'Pattern Next',     subCmd: 0x1e, type: 'slider' },
+        { label: 'Record',           subCmd: 0x1b, type: 'toggle' },
+        { label: 'Bar Reset',        subCmd: 0x32, type: 'toggle' },
+        { label: 'Erase',            subCmd: 0x33, type: 'toggle' },
+    ],
+    Roll: [
+        { label: 'Rate',     subCmd: 0x11, type: 'slider' },
+        { label: 'Mode',     subCmd: 0x42, type: 'slider' },
+        { label: 'Note',     subCmd: 0x40, type: 'slider' },
+        { label: 'Velocity', subCmd: 0x41, type: 'slider' },
+    ],
+    GlobalSettings: [
+        { label: 'MIDI Routing',      subCmd: 0x2f, type: 'slider' },
+        { label: 'MIDI TX Filter',    subCmd: 0x30, type: 'slider' },
+        { label: 'MIDI RX Filter',    subCmd: 0x31, type: 'slider' },
+        { label: 'Global MIDI Ch',    subCmd: 0x2d, type: 'select', options: CHAN_OPTIONS, send: 'globalMidiChan' },
+        { label: 'PC Time Mode',      subCmd: 0x3b, type: 'toggle' },
+        { label: 'Trigger Gate Mode', subCmd: 0x39, type: 'toggle' },
+        { label: 'Trigger In PPQ',    subCmd: 0x36, type: 'select', options: PPQ_OPTIONS },
+        { label: 'Trigger Out1 PPQ',  subCmd: 0x37, type: 'select', options: PPQ_OPTIONS },
+        { label: 'Trigger Out2 PPQ',  subCmd: 0x38, type: 'select', options: PPQ_OPTIONS },
+        { label: 'Fetch',             subCmd: 0x01, type: 'globToggle' }, // FRONT_GLOB_FETCH
+        { label: 'Follow',            subCmd: 0x02, type: 'globToggle' }, // FRONT_GLOB_FOLLOW
+        { label: 'Screensaver',       subCmd: 0x03, type: 'globToggle' }, // FRONT_GLOB_SCREENSAVER
+        { label: 'Shift Mode',        subCmd: 0x04, type: 'globToggle' }, // FRONT_GLOB_SHIFT_MODE
+        { label: 'Load Perf on Bank', subCmd: 0x05, type: 'globToggle' }, // FRONT_GLOB_LOAD_PERF
+    ],
+    SOM: [
+        { label: 'SOM Mode', subCmd: 0x4a, type: 'toggle' },
+        { label: 'X',        subCmd: 0x29, type: 'slider' },
+        { label: 'Y',        subCmd: 0x2a, type: 'slider' },
+        { label: 'Flux',     subCmd: 0x2b, type: 'slider' },
+    ],
+};
