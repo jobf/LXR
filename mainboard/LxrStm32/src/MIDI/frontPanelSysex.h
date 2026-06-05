@@ -72,6 +72,18 @@
 #define FPS_VOICE_DUMP_REQ     0x2A  /* request voice dump: d1=voiceNr(0-5), d2=0                        */
 #define FPS_MOD_MATRIX_DUMP    0x2B  /* bulk mod matrix dump: payload=[v0lo,v0hi,...,v5hi,l0lo,...,l5hi] bidirectional */
 #define FPS_MOD_MATRIX_DUMP_REQ 0x2C /* request mod matrix dump: d1=0, d2=0                              */
+#define FPS_PARAM_QUERY_A      0x2D  /* inbound: query paramNrs in the range 1–126 (frontPanelParams CC range).
+                                      * payload = [paramNr, ...] raw (all < 128), max 120 entries.
+                                      * firmware replies with FPS_PARAM_QUERY_RESP_A, one value per entry
+                                      * in the same order.  out-of-range paramNrs return 0. */
+#define FPS_PARAM_QUERY_RESP_A 0x2E  /* outbound: values for a preceding FPS_PARAM_QUERY_A.
+                                      * payload = [value, ...] in the same order as the request. */
+#define FPS_PARAM_QUERY_B      0x2F  /* inbound: query paramNrs in the range 128–242 (frontPanelParams CC2 range).
+                                      * payload = [paramNr - 128, ...] (all < 128), max 120 entries.
+                                      * 16-bit mod target paramNrs (149-154, 167-172) are excluded — use
+                                      * FPS_MOD_MATRIX_DUMP_REQ for those.  out-of-range entries return 0. */
+#define FPS_PARAM_QUERY_RESP_B 0x30  /* outbound: values for a preceding FPS_PARAM_QUERY_B.
+                                      * payload = [value, ...] in the same order as the request. */
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done     */
 
 /* FRONT_GLOB_STATE sub-commands (also used as GLOB_CC sub-commands on the AVR) */

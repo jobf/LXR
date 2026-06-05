@@ -1389,6 +1389,7 @@ document.getElementById('btn-connect').addEventListener('click', async () => {
         document.getElementById('btn-dump').disabled = false;
         document.getElementById('btn-voice-dump').disabled = false;
         document.getElementById('btn-mod-matrix-dump').disabled = false;
+        document.getElementById('btn-param-query-voice1').disabled = false;
         document.getElementById('btn-runstop').disabled = false;
         document.getElementById('bpm-input').disabled = false;
         document.getElementById('btn-connect').textContent = 'Reconnect';
@@ -1411,6 +1412,20 @@ document.getElementById('btn-mod-matrix-dump').addEventListener('click', () => {
     console.log('Requesting mod matrix dump…');
     midi.requestModMatrixDump();
 });
+
+document.getElementById('btn-param-query-voice1').addEventListener('click', () => {
+    console.log('Querying Voice 1 params…');
+    midi.sendVoiceParamQuery(0);
+});
+
+midi.onParamQuery = (paramNrs, values) => {
+    console.log('Param query response:');
+    for (let i = 0; i < paramNrs.length; i++) {
+        const def = PARAMS[paramNrs[i]];
+        const label = def ? def.label : '?';
+        console.log(`  paramNr=${paramNrs[i]} (${label}): ${values[i]}`);
+    }
+};
 
 let running = false;
 document.getElementById('btn-runstop').addEventListener('click', () => {

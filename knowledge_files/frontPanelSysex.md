@@ -5,7 +5,9 @@ enabling remote control from a web app or any SysEx-capable host.
 
 ## Wire Format
 
-All messages in both directions use the same structure:
+### Standard (fixed-length)
+
+Most messages use a fixed 6-byte structure:
 
 ```
 F0  7D  <cmd>  <d1>  <d2>  F7
@@ -20,8 +22,16 @@ F0  7D  <cmd>  <d1>  <d2>  F7
 | `d2` | `0x00`–`0x7F` | Second payload byte |
 | `F7` | fixed | MIDI SysEx end |
 
-All payload bytes are 7-bit. The encoding of `d1`/`d2` for each command matches
-the LXR's internal front panel UART protocol exactly.
+### Bulk (variable-length)
+
+A small number of commands carry larger payloads:
+
+```
+F0  7D  <cmd>  <byte0>  <byte1>  ...  F7
+```
+
+All payload bytes are 7-bit (`0x00`–`0x7F`). The firmware SysEx receive buffer
+is 256 bytes; the web app must not exceed that including framing.
 
 ## Enabling Headless Mode
 
@@ -35,6 +45,8 @@ Headless mode is a runtime toggle. It is **off by default** and not saved to fla
 When headless mode is **on**, every response the firmware would normally send to the
 physical front panel is also mirrored as a SysEx message on the MIDI output port.
 
+---
+
 ## Command Reference
 
 ### `FPS_MODE` — `0x00` — Headless mode control
@@ -46,28 +58,27 @@ physical front panel is also mirrored as a SysEx message on the MIDI output port
 
 ---
 
-### `FPS_CC` — `0x01` — Sound parameter (0–127)
+### `FPS_CC` — `0x01` — Sound parameter (range A, paramNr 1–127)
 
-Sets a synthesis parameter in the range covered by standard MIDI CC.
+Sets a synthesis parameter in the lower parameter range.
 
 | `d1` | `d2` |
 |------|------|
-| Parameter number, 0-based (`0`–`126`) | Value (`0`–`127`) |
+| `paramNr - 1` (`0`–`126`) | Value (`0`–`127`) |
 
-Parameter numbers correspond to the `ParamEnums` in `Parameters.h`, offset by –1
-(the front panel sends 0-based; the firmware adds 1 internally).
+`paramNr` matches the 1-based `ParamEnums` index in `ParameterArray.h`.
 
 ---
 
-### `FPS_CC2` — `0x02` — Extended sound parameter (128+)
+### `FPS_CC2` — `0x02` — Extended sound parameter (range B, paramNr 128–254)
 
-Sets a synthesis parameter above the standard CC range.
+Sets a synthesis parameter in the upper parameter range.
 
 | `d1` | `d2` |
 |------|------|
-| Offset from 128, 0-based (`0`–`126`) | Value (`0`–`127`) |
+| `paramNr - 128` (`0`–`126`) | Value (`0`–`127`) |
 
-e.g. `d1=0` targets `PAR_FILTER_DRIVE_1` (param 128).
+e.g. `d1=0` targets paramNr 128 (`PAR_FILTER_DRIVE_1`).
 
 ---
 
@@ -105,7 +116,7 @@ constant; `d2` is the data payload. Key sub-commands:
 | `0x49` | Unhold voice | Voice number |
 | `0x51` | File done | — clears voice loading flags |
 
-Full list of sub-command constants is in `MidiMessages.h` (`FRONT_SEQ_*` defines).
+Full list: `MidiMessages.h` (`FRONT_SEQ_*` defines).
 
 ---
 
@@ -153,8 +164,6 @@ See `FRONT_CC_MACRO_TARGET` comment block in `MidiMessages.h` for full bit layou
 |------|------|
 | `(voiceNr << 4) \| patternNr` | Step number |
 
-Toggles the active state of a sub-step in the pattern grid.
-
 ---
 
 ### `FPS_MAIN_STEP_CC` — `0x09` — Main step control
@@ -173,9 +182,6 @@ Step number is `d2 & 0x1F`.
 | `d1` | `d2` |
 |------|------|
 | Destination high bit (`0` or `1`) | Destination lower 7 bits |
-
-Sets the automation parameter destination for the currently selected step on the
-active track.
 
 ---
 
@@ -207,6 +213,334 @@ Same encoding as `FPS_SET_P1_VAL`.
 
 ---
 
+### `FPS_STEP_LED` — `0x0F` — LED state *(outbound only)*
+
+| `d1` | `d2` |
+|------|------|
+| LED type constant (see below) | LED data byte |
+
+| `d1` value | Constant | Description |
+|------------|----------|-------------|
+| `0x02` | `FRONT_LED_SEQ_BUTTON` | Single step button lit |
+| `0x40`–`0x43` | `FRONT_LED_SEQ_MAIN_ONE`–`FOUR` | Main step row (4 LEDs each) |
+| `0x44` | `FRONT_LED_SEQ_SUB_STEP_LOWER` | Sub-step lower row |
+| `0x45` | `FRONT_LED_SEQ_SUB_STEP_UPPER` | Sub-step upper row |
+
+---
+
+### `FPS_TRACK_LEN` — `0x10` — Track length
+
+| `d1` | `d2` |
+|------|------|
+| Track number (`0`–`6`) | Length (`1`–`16`) |
+
+---
+
+### `FPS_MIDI_CHAN` — `0x11` — Track MIDI channel
+
+| `d1` | `d2` |
+|------|------|
+| Track number (`0`–`7`) | Channel (`0` = off, `1`–`16`) |
+
+---
+
+### `FPS_STEP_ON` / `FPS_STEP_OFF` — `0x12` / `0x13` — Set main step state
+
+| `d1` | `d2` |
+|------|------|
+| `(voiceNr << 3) \| patternNr` | Step number |
+
+---
+
+### `FPS_STEP_DUMP_REQ` — `0x14` — Request step dump
+
+| `d1` | `d2` |
+|------|------|
+| Voice number (`0`–`6`) | Pattern number (`0`–`7`) |
+
+Device responds with one `FPS_STEP_STATE` per step.
+
+---
+
+### `FPS_STEP_STATE` — `0x15` — Step on/off state *(outbound only)*
+
+| `d1` | `d2` |
+|------|------|
+| `(voiceNr << 3) \| patternNr` | `(stepNr << 1) \| on` |
+
+---
+
+### `FPS_STEP_SELECT` — `0x16` — Select step for param editing
+
+| `d1` | `d2` |
+|------|------|
+| `(voiceNr << 3) \| patternNr` | Step number |
+
+Also arms a step param dump — device responds with `FPS_STEP_PARAM_STATE` messages.
+
+---
+
+### `FPS_STEP_PARAM_SET` — `0x17` — Set param on selected step
+
+| `d1` | `d2` |
+|------|------|
+| Field ID (`0`–`10`) | Value |
+
+| Field ID | Field |
+|----------|-------|
+| `0` | Note |
+| `1` | Volume value |
+| `2` | Volume active |
+| `3` | Probability value |
+| `4` | Probability skip |
+| `5` | P1 destination low byte |
+| `6` | P1 destination high bit |
+| `7` | P1 value |
+| `8` | P2 destination low byte |
+| `9` | P2 destination high bit |
+| `10` | P2 value |
+
+---
+
+### `FPS_STEP_PARAM_STATE` — `0x18` — Step param value *(outbound only)*
+
+Same encoding as `FPS_STEP_PARAM_SET`.
+
+---
+
+### `FPS_SUBSTEP_ON` / `FPS_SUBSTEP_OFF` — `0x19` / `0x1A` — Set sub-step state
+
+| `d1` | `d2` |
+|------|------|
+| `(voiceNr << 3) \| patternNr` | Sub-step number (`0`–`127`) |
+
+---
+
+### `FPS_SUBSTEP_DUMP_REQ` — `0x1B` — Request sub-step dump
+
+| `d1` | `d2` |
+|------|------|
+| `(voiceNr << 3) \| patternNr` | Main step number (`0`–`15`) |
+
+Device responds with 8 `FPS_SUBSTEP_STATE` messages for the sub-steps in that group.
+
+---
+
+### `FPS_SUBSTEP_STATE` — `0x1C` — Sub-step state *(outbound only)*
+
+| `d1` | `d2` |
+|------|------|
+| `(voiceNr << 3) \| patternNr` | `(subStepInGroup << 1) \| active` |
+
+---
+
+### `FPS_EUKLID_SET` — `0x1D` — Set Euclidean parameter
+
+| `d1` | `d2` |
+|------|------|
+| `(paramType << 3) \| trackNr` | Value |
+
+| paramType | Parameter | Range |
+|-----------|-----------|-------|
+| `0` | Length | `1`–`16` |
+| `1` | Steps | `1`–`16` |
+| `2` | Rotation | `0`–`15` |
+| `3` | Sub-step rotation | `0`–`15` |
+
+---
+
+### `FPS_EUKLID_STATE` — `0x1E` — Euclidean state *(outbound only)*
+
+Same encoding as `FPS_EUKLID_SET`.
+
+---
+
+### `FPS_TRACK_PARAM_SET` — `0x1F` — Set per-track parameter
+
+| `d1` | `d2` |
+|------|------|
+| `(paramType << 3) \| trackNr` | Value |
+
+| paramType | Parameter | Range |
+|-----------|-----------|-------|
+| `0` | Scale | `0`–`7` |
+| `1` | Rotation | `0`–`15` |
+| `2` | Transpose amount | `0`–`127` |
+
+---
+
+### `FPS_TRACK_PARAM_STATE` — `0x20` — Per-track param state *(outbound only)*
+
+Same encoding as `FPS_TRACK_PARAM_SET`.
+
+---
+
+### `FPS_SOM_FREQ` — `0x21` — SOM frequency per track
+
+| `d1` | `d2` |
+|------|------|
+| Track number (`0`–`6`) | Frequency (`0`–`127`) |
+
+---
+
+### `FPS_GLOB_CC` — `0x22` — Global device settings
+
+| `d1` | `d2` |
+|------|------|
+| `FRONT_GLOB_*` sub-command | Value |
+
+| Sub-command | Constant | `d2` |
+|-------------|----------|------|
+| `0x01` | `FRONT_GLOB_FETCH` | `0`/`1` |
+| `0x02` | `FRONT_GLOB_FOLLOW` | `0`/`1` |
+| `0x03` | `FRONT_GLOB_SCREENSAVER` | `0`/`1` |
+| `0x04` | `FRONT_GLOB_SHIFT_MODE` | `0`/`1` |
+| `0x05` | `FRONT_GLOB_LOAD_PERF` | `0`/`1` |
+| `0x06` | `FRONT_GLOB_STATE_REQ` | `0` — requests all 5 glob values |
+
+---
+
+### `FPS_ROLL_ON_OFF` — `0x23` — Roll on/off per voice
+
+| `d1` | `d2` |
+|------|------|
+| Track number (`0`–`6`) | `0` = off, `1` = on |
+
+---
+
+### `FPS_CLEAR_TRACK` — `0x24` — Clear track
+
+| `d1` | `d2` |
+|------|------|
+| Track number (`0`–`6`) | `0` |
+
+Clears the currently shown pattern for the given track.
+
+---
+
+### `FPS_COPY_TRACK` — `0x25` — Copy track
+
+| `d1` | `d2` |
+|------|------|
+| Source track (`0`–`6`) | Destination track (`0`–`6`) |
+
+Operates on the currently shown pattern.
+
+---
+
+### `FPS_COPY_PATTERN` — `0x26` — Copy pattern
+
+| `d1` | `d2` |
+|------|------|
+| Source pattern (`0`–`7`) | Destination pattern (`0`–`7`) |
+
+---
+
+### `FPS_COPY_TRACK_PATTERN` — `0x27` — Copy track to pattern
+
+| `d1` | `d2` |
+|------|------|
+| Track number (`0`–`6`) | Destination pattern (`0`–`7`) |
+
+---
+
+### `FPS_CLEAR_AUTOM` — `0x28` — Clear automation
+
+| `d1` | `d2` |
+|------|------|
+| Voice number (`0`–`6`) | Slot (`0` = P1, `1` = P2) |
+
+---
+
+## Bulk Dump Commands
+
+These commands use the variable-length wire format.
+
+---
+
+### `FPS_VOICE_DUMP` — `0x29` — Voice parameter dump *(bidirectional)*
+
+Payload: `[voiceNr, param0, param1, ...]`
+
+| Byte | Description |
+|------|-------------|
+| `voiceNr` | `0`–`5` (Drum 1–3, Snare, Cymbal, Hat) |
+| `param0`… | Parameter values in the order defined by `fps_voiceParams_*` in `frontPanelDumpDefinitions.h` |
+
+**Inbound (web → device):** restores all listed params for the given voice via `frontParser_dispatchMsg`.  
+**Outbound (device → web):** sent in response to `FPS_VOICE_DUMP_REQ`.
+
+---
+
+### `FPS_VOICE_DUMP_REQ` — `0x2A` — Request voice dump *(standard format)*
+
+| `d1` | `d2` |
+|------|------|
+| Voice number (`0`–`5`) | `0` |
+
+Device responds immediately with `FPS_VOICE_DUMP` for the requested voice.
+
+---
+
+### `FPS_MOD_MATRIX_DUMP` — `0x2B` — Mod matrix dump *(bidirectional)*
+
+Payload: 24 bytes — 6 velocity targets followed by 6 LFO targets, each as a `(lo, hi)` pair.
+
+```
+[v0_lo, v0_hi, v1_lo, v1_hi, ..., v5_hi,
+ l0_lo, l0_hi, l1_lo, l1_hi, ..., l5_hi]
+```
+
+Each target is a 15-bit value: `target = lo | (hi << 7)`.  
+**Inbound:** restores all mod targets.  
+**Outbound:** sent in response to `FPS_MOD_MATRIX_DUMP_REQ`.
+
+---
+
+### `FPS_MOD_MATRIX_DUMP_REQ` — `0x2C` — Request mod matrix dump *(standard format)*
+
+| `d1` | `d2` |
+|------|------|
+| `0` | `0` |
+
+---
+
+### `FPS_PARAM_QUERY_A` — `0x2D` — Query range-A params *(inbound)*
+
+Query any subset of paramNrs in the range **1–126**.
+
+Payload: `[paramNr, paramNr, ...]` — raw paramNr bytes, max 120 entries.
+
+Device replies with `FPS_PARAM_QUERY_RESP_A` containing one value per entry in
+the same order. Out-of-range paramNrs return `0`.
+
+---
+
+### `FPS_PARAM_QUERY_RESP_A` — `0x2E` — Range-A query response *(outbound)*
+
+Payload: `[value, value, ...]` in the same order as the preceding `FPS_PARAM_QUERY_A`.
+
+---
+
+### `FPS_PARAM_QUERY_B` — `0x2F` — Query range-B params *(inbound)*
+
+Query any subset of paramNrs in the range **128–242**, excluding the 16-bit mod
+targets (paramNrs 149–154, 167–172 — use `FPS_MOD_MATRIX_DUMP_REQ` for those).
+
+Payload: `[paramNr - 128, ...]` — each byte is the paramNr offset from 128,
+so all bytes are < 128. Max 120 entries.
+
+Device replies with `FPS_PARAM_QUERY_RESP_B` containing one value per entry in
+the same order. Excluded or out-of-range entries return `0`.
+
+---
+
+### `FPS_PARAM_QUERY_RESP_B` — `0x30` — Range-B query response *(outbound)*
+
+Payload: `[value, value, ...]` in the same order as the preceding `FPS_PARAM_QUERY_B`.
+
+---
+
 ### `FPS_STATE_DUMP` — `0x7F` — State dump
 
 | Direction | `d1` | `d2` | Meaning |
@@ -218,34 +552,11 @@ When the device receives this command it sends all 254 sound parameter values
 (127 `FPS_CC` messages followed by 127 `FPS_CC2` messages) then terminates with
 `F0 7D 7F 00 00 F7`.
 
-Sequencer state (patterns, step data, mutes, BPM) is not included in the automatic
-dump. Query it by sending the appropriate `FPS_SEQ_CC` request sub-commands
-(`0x0F`, `0x19`, `0x1C`) after enabling headless mode — the responses are
-automatically mirrored as SysEx.
+Sequencer state (patterns, step data, mutes, BPM) is not included. Query it by
+sending the appropriate `FPS_SEQ_CC` request sub-commands (`0x0F`, `0x19`, `0x1C`)
+after enabling headless mode — the responses are automatically mirrored as SysEx.
 
-## Device → Web Outbound Messages
-
-When headless mode is on, the following front-panel responses are mirrored to MIDI
-SysEx automatically. The `cmd` byte is the same HLS constant used for inbound.
-
-| `cmd` | Trigger | `d1` | `d2` |
-|-------|---------|------|------|
-| `FPS_STEP_LED` (`0x0F`) | Step LED state change | LED type constant | LED data byte |
-| `FPS_SEQ_CC` (`0x03`) | Any query response | `FRONT_SEQ_*` sub-cmd | Value |
-| `FPS_SET_P1_DEST` (`0x0A`) | Step param query response | hi | lo |
-| `FPS_SET_P2_DEST` (`0x0B`) | Step param query response | hi | lo |
-| `FPS_SET_P1_VAL` (`0x0C`) | Step param query response | hi | lo |
-| `FPS_SET_P2_VAL` (`0x0D`) | Step param query response | hi | lo |
-| `FPS_STATE_DUMP` (`0x7F`) | End of state dump | `0` | `0` |
-
-### LED type constants (`d1` in `FPS_STEP_LED`)
-
-| Value | Constant | Description |
-|-------|----------|-------------|
-| `0x02` | `FRONT_LED_SEQ_BUTTON` | Single step button lit |
-| `0x40`–`0x43` | `FRONT_LED_SEQ_MAIN_ONE`–`FOUR` | Main step row (4 LEDs each) |
-| `0x44` | `FRONT_LED_SEQ_SUB_STEP_LOWER` | Sub-step lower row |
-| `0x45` | `FRONT_LED_SEQ_SUB_STEP_UPPER` | Sub-step upper row |
+---
 
 ## Typical Session Flow
 
@@ -262,9 +573,15 @@ Web app connects to LXR MIDI port
   → send  F0 7D 03 1C 00 F7       (FPS_SEQ_CC: request pattern params)
   ← receive FPS_SEQ_CC responses  (changeBar, nextPattern)
 
+  → send  F0 7D 2D 01 08 09 ... F7   (FPS_PARAM_QUERY_A: request Drum 1 range-A params)
+  ← receive F0 7D 2E val val ... F7  (FPS_PARAM_QUERY_RESP_A: values in same order)
+
+  → send  F0 7D 2F 00 06 ... F7      (FPS_PARAM_QUERY_B: request Drum 1 range-B params, encoded as pn-128)
+  ← receive F0 7D 30 val val ... F7  (FPS_PARAM_QUERY_RESP_B: values in same order)
+
 ... normal operation ...
 
-  → send  F0 7D 01 00 64 F7       (FPS_CC: param 0 = 100)
+  → send  F0 7D 01 00 64 F7       (FPS_CC: param 1 = 100)
   → send  F0 7D 03 01 00 F7       (FPS_SEQ_CC: stop sequencer)
 ```
 
@@ -278,6 +595,12 @@ Web app connects to LXR MIDI port
 - **State dump volume.** The dump sends 254 × 6 bytes = 1524 bytes at 31250 baud
   (~0.5 s). The web app should wait for the `FPS_STATE_DUMP` done message before
   assuming state is current.
+- **Param query ordering.** `FPS_PARAM_QUERY_A/B` responses always have the same
+  length as the request. Invalid or excluded paramNrs return `0`. The JS side
+  stores the request list and correlates by position on receipt.
+- **Mod targets are 15-bit.** Velo/LFO destinations (paramNrs 149–154, 167–172)
+  are stored as `uint16_t` in a separate struct and are not accessible via
+  `FPS_PARAM_QUERY_B`. Use `FPS_MOD_MATRIX_DUMP_REQ` for those.
 - **Sequencer position.** Real-time step position (chase light) is not currently
   pushed proactively. This can be added by emitting `FPS_STEP_LED` from the
   sequencer tick when headless mode is on.

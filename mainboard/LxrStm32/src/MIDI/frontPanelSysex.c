@@ -286,6 +286,39 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t *data, uint8_t len)
         case FPS_MOD_MATRIX_DUMP_REQ:
             fps_sendModMatrixDump();
             return;
+        case FPS_PARAM_QUERY_A: {
+            /* Query paramNrs 1–126 (CC range).  Payload bytes are raw paramNrs.
+             * Returns one value per entry in the same order; 0 for out-of-range. */
+            if (len == 0) return;
+            uint8_t buf[120];
+            uint8_t n = len < 120 ? len : 120;
+            const uint8_t *fp = (const uint8_t *)seq_normalKitState.frontPanelParams;
+            for (uint8_t i = 0; i < n; i++) {
+                uint8_t pn = data[i];
+                buf[i] = (pn >= 1 && pn <= 126) ? fp[pn - 1] : 0;
+            }
+            fps_sendBulkSysEx(FPS_PARAM_QUERY_RESP_A, buf, n);
+            return;
+        }
+        case FPS_PARAM_QUERY_B: {
+            /* Query paramNrs 128–242 (CC2 range, excluding 16-bit mod targets).
+             * Payload bytes are paramNr - 128 (so all bytes are < 128).
+             * Returns one value per entry in the same order; 0 for out-of-range
+             * or excluded entries (16-bit mod targets 149-154, 167-172). */
+            if (len == 0) return;
+            uint8_t buf[120];
+            uint8_t n = len < 120 ? len : 120;
+            const uint8_t *fp = (const uint8_t *)seq_normalKitState.frontPanelParams;
+            for (uint8_t i = 0; i < n; i++) {
+                uint8_t pn = data[i] + 128;
+                if (pn >= 128 && pn <= 242 && !(pn >= 149 && pn <= 154) && !(pn >= 167 && pn <= 172))
+                    buf[i] = fp[pn];
+                else
+                    buf[i] = 0;
+            }
+            fps_sendBulkSysEx(FPS_PARAM_QUERY_RESP_B, buf, n);
+            return;
+        }
         case FPS_MOD_MATRIX_DUMP: {
             if (len < 24) return;
             for (uint8_t i = 0; i < 6; i++) {

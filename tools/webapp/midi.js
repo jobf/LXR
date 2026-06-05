@@ -36,6 +36,10 @@ const FPS_VOICE_DUMP         = 0x29;
 const FPS_VOICE_DUMP_REQ     = 0x2A;
 const FPS_MOD_MATRIX_DUMP    = 0x2B;
 const FPS_MOD_MATRIX_DUMP_REQ = 0x2C;
+const FPS_PARAM_QUERY_A      = 0x2D;  // inbound: paramNrs 1-126, raw bytes
+const FPS_PARAM_QUERY_RESP_A = 0x2E;  // outbound: values for FPS_PARAM_QUERY_A
+const FPS_PARAM_QUERY_B      = 0x2F;  // inbound: paramNrs 128-242 (excl. 16-bit targets), sent as pn-128
+const FPS_PARAM_QUERY_RESP_B = 0x30;  // outbound: values for FPS_PARAM_QUERY_B
 const FPS_STATE_DUMP        = 0x7F;
 
 // Param layout per voice for FPS_VOICE_DUMP — must match firmware fps_sendVoiceDump order.
@@ -82,6 +86,9 @@ class FPSMidi {
         this.onGlobCC           = null;  // (subCmd, value) called on incoming FPS_GLOB_CC
         this.onDumpDone         = null;  // () called when FPS_STATE_DUMP done arrives
         this.onModMatrixDump    = null;  // (veloTargets, lfoTargets) called on incoming FPS_MOD_MATRIX_DUMP
+        this.onParamQuery       = null;  // (paramNrs, values) called on incoming FPS_PARAM_QUERY_RESP_A/B
+        this._lastParamQueryA   = null;  // paramNrs from the most recent FPS_PARAM_QUERY_A send
+        this._lastParamQueryB   = null;  // paramNrs from the most recent FPS_PARAM_QUERY_B send
         this.onConnectionChange = null;
     }
 
@@ -311,6 +318,41 @@ class FPSMidi {
         this._sendBulk(FPS_VOICE_DUMP, payload);
     }
 
+    // Send a param query for an arbitrary list of paramNrs.
+    // The firmware responds with FPS_PARAM_QUERY_RESP containing one value per
+    // paramNr in the same order, which fires onParamQuery(paramNrs, values).
+    // Send a param query for an arbitrary list of paramNrs.
+    // paramNrs 1-126 go via FPS_PARAM_QUERY_A (raw).
+    // paramNrs 128-242 go via FPS_PARAM_QUERY_B (encoded as pn-128).
+    // The two lists are sent as separate messages; onParamQuery fires once per response.
+    sendParamQuery(paramNrs) {
+        if (!paramNrs || paramNrs.length === 0) return;
+        const a = paramNrs.filter(pn => pn >= 1 && pn <= 126).slice(0, 120);
+        const b = paramNrs.filter(pn => pn >= 128 && pn <= 242).slice(0, 120);
+        if (a.length > 0) {
+            this._lastParamQueryA = a;
+            this._sendBulk(FPS_PARAM_QUERY_A, a);
+        }
+        if (b.length > 0) {
+            this._lastParamQueryB = b;
+            this._sendBulk(FPS_PARAM_QUERY_B, b.map(pn => pn - 128));
+        }
+    }
+
+    // Convenience: query all params for one voice using the existing layout tables.
+    sendVoiceParamQuery(voiceNr) {
+        if (voiceNr < 0 || voiceNr > 5) return;
+        this.sendParamQuery(VOICE_DUMP_LAYOUTS[voiceNr]);
+    }
+
+    _parseParamQueryRespA(payload) {
+        this.onParamQuery?.(this._lastParamQueryA, payload);
+    }
+
+    _parseParamQueryRespB(payload) {
+        this.onParamQuery?.(this._lastParamQueryB, payload);
+    }
+
     _parseModMatrixDump(payload) {
         if (payload.length < 24) return;
         const veloTargets = new Uint16Array(6);
@@ -359,6 +401,16 @@ class FPSMidi {
 
         if (cmd === FPS_MOD_MATRIX_DUMP) {
             this._parseModMatrixDump(data.slice(3, data.length - 1));
+            return;
+        }
+
+        if (cmd === FPS_PARAM_QUERY_RESP_A) {
+            this._parseParamQueryRespA(data.slice(3, data.length - 1));
+            return;
+        }
+
+        if (cmd === FPS_PARAM_QUERY_RESP_B) {
+            this._parseParamQueryRespB(data.slice(3, data.length - 1));
             return;
         }
 
