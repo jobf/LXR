@@ -149,6 +149,12 @@ summary:hover { background: var(--card); }
     gap: 10px;
 }
 
+.voice-bulk-btns {
+    display: flex;
+    gap: 8px;
+    padding-bottom: 4px;
+}
+
 /* ── Parameter groups ── */
 
 .group {

@@ -446,6 +446,27 @@ function buildVoiceSection(voice) {
         }
     }
 
+    if (voice.id >= 1 && voice.id <= 6) {
+        const voiceIdx = voice.id - 1;
+        const btnRow = document.createElement('div');
+        btnRow.className = 'voice-bulk-btns';
+
+        const readBtn = document.createElement('button');
+        readBtn.textContent = 'Read from device';
+        readBtn.addEventListener('click', () => midi.sendVoiceParamQuery(voiceIdx));
+
+        const writeBtn = document.createElement('button');
+        writeBtn.textContent = 'Write to device';
+        writeBtn.addEventListener('click', () => {
+            const layout = VOICE_DUMP_LAYOUTS[voiceIdx];
+            midi.sendVoiceParamWrite(voiceIdx, layout.map(pn => state[pn] ?? 0));
+        });
+
+        btnRow.appendChild(readBtn);
+        btnRow.appendChild(writeBtn);
+        body.insertBefore(btnRow, body.firstChild);
+    }
+
     details.appendChild(body);
     return details;
 }
@@ -1418,12 +1439,9 @@ document.getElementById('btn-param-query-voice1').addEventListener('click', () =
     midi.sendVoiceParamQuery(0);
 });
 
-midi.onParamQuery = (paramNrs, values) => {
-    console.log('Param query response:');
+midi.onParamRead = (paramNrs, values) => {
     for (let i = 0; i < paramNrs.length; i++) {
-        const def = PARAMS[paramNrs[i]];
-        const label = def ? def.label : '?';
-        console.log(`  paramNr=${paramNrs[i]} (${label}): ${values[i]}`);
+        if (paramNrs[i] >= 1 && paramNrs[i] <= 254) midi.onParam?.(paramNrs[i], values[i]);
     }
 };
 

@@ -511,14 +511,14 @@ Query any subset of paramNrs in the range **1–126**.
 
 Payload: `[paramNr, paramNr, ...]` — raw paramNr bytes, max 120 entries.
 
-Device replies with `FPS_PARAM_QUERY_RESP_A` containing one value per entry in
-the same order. Out-of-range paramNrs return `0`.
+Device replies with `FPS_PARAM_READ_RESP_A` (0x33) containing paramNr+value pairs.
+Out-of-range paramNrs are omitted from the response.
 
 ---
 
-### `FPS_PARAM_QUERY_RESP_A` — `0x2E` — Range-A query response *(outbound)*
+### `FPS_PARAM_QUERY_RESP_A` — `0x2E` — *(deprecated, outbound)*
 
-Payload: `[value, value, ...]` in the same order as the preceding `FPS_PARAM_QUERY_A`.
+Superseded by `FPS_PARAM_READ_RESP_A` (0x33). No longer emitted by firmware.
 
 ---
 
@@ -528,16 +528,16 @@ Query any subset of paramNrs in the range **128–242**, excluding the 16-bit mo
 targets (paramNrs 149–154, 167–172 — use `FPS_MOD_MATRIX_DUMP_REQ` for those).
 
 Payload: `[paramNr - 128, ...]` — each byte is the paramNr offset from 128,
-so all bytes are < 128. Max 120 entries.
+so all bytes are < 128. Max 126 entries.
 
-Device replies with `FPS_PARAM_QUERY_RESP_B` containing one value per entry in
-the same order. Excluded or out-of-range entries return `0`.
+Device replies with `FPS_PARAM_READ_RESP_B` (0x34) containing paramNr+value pairs.
+Out-of-range and excluded paramNrs are omitted from the response.
 
 ---
 
-### `FPS_PARAM_QUERY_RESP_B` — `0x30` — Range-B query response *(outbound)*
+### `FPS_PARAM_QUERY_RESP_B` — `0x30` — *(deprecated, outbound)*
 
-Payload: `[value, value, ...]` in the same order as the preceding `FPS_PARAM_QUERY_B`.
+Superseded by `FPS_PARAM_READ_RESP_B` (0x34). No longer emitted by firmware.
 
 ---
 
@@ -558,6 +558,20 @@ Payload: `[paramNr-128, value, paramNr-128, value, ...]` — same interleaved fo
 
 Writes params in the CC2 range (paramNrs 128–242). Same exclusions and skip behaviour as
 `FPS_PARAM_WRITE_A`.
+
+---
+
+### `FPS_PARAM_READ_RESP_A` — `0x33` — Range-A read response *(outbound)*
+
+Response to `FPS_PARAM_QUERY_A`. Payload is `[paramNr, value, paramNr, value, ...]` —
+self-describing paramNr+value pairs, all bytes < 128. Out-of-range paramNrs are omitted.
+
+---
+
+### `FPS_PARAM_READ_RESP_B` — `0x34` — Range-B read response *(outbound)*
+
+Response to `FPS_PARAM_QUERY_B`. Payload is `[paramNr-128, value, paramNr-128, value, ...]`.
+Same exclusions as `FPS_PARAM_QUERY_B`; out-of-range entries omitted.
 
 ---
 
@@ -593,11 +607,11 @@ Web app connects to LXR MIDI port
   → send  F0 7D 03 1C 00 F7       (FPS_SEQ_CC: request pattern params)
   ← receive FPS_SEQ_CC responses  (changeBar, nextPattern)
 
-  → send  F0 7D 2D 01 08 09 ... F7   (FPS_PARAM_QUERY_A: request Drum 1 range-A params)
-  ← receive F0 7D 2E val val ... F7  (FPS_PARAM_QUERY_RESP_A: values in same order)
+  → send  F0 7D 2D 01 08 09 ... F7          (FPS_PARAM_QUERY_A: request Drum 1 range-A params)
+  ← receive F0 7D 33 pn val pn val ... F7   (FPS_PARAM_READ_RESP_A: paramNr+value pairs)
 
-  → send  F0 7D 2F 00 06 ... F7      (FPS_PARAM_QUERY_B: request Drum 1 range-B params, encoded as pn-128)
-  ← receive F0 7D 30 val val ... F7  (FPS_PARAM_QUERY_RESP_B: values in same order)
+  → send  F0 7D 2F 00 06 ... F7             (FPS_PARAM_QUERY_B: range-B params, encoded as pn-128)
+  ← receive F0 7D 34 pn val pn val ... F7   (FPS_PARAM_READ_RESP_B: paramNr-128+value pairs)
 
 ... normal operation ...
 

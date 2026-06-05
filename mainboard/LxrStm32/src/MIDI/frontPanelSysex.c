@@ -288,35 +288,36 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t *data, uint8_t len)
             return;
         case FPS_PARAM_QUERY_A: {
             /* Query paramNrs 1–126 (CC range).  Payload bytes are raw paramNrs.
-             * Returns one value per entry in the same order; 0 for out-of-range. */
+             * Responds with FPS_PARAM_READ_RESP_A: [paramNr, value, ...] pairs.
+             * Out-of-range paramNrs are omitted from the response. */
             if (len == 0) return;
-            uint8_t buf[120];
-            uint8_t n = len < 120 ? len : 120;
+            uint8_t buf[252];
+            uint8_t n = 0;
+            uint8_t lim = len < 126 ? len : 126;
             const uint8_t *fp = (const uint8_t *)seq_normalKitState.frontPanelParams;
-            for (uint8_t i = 0; i < n; i++) {
+            for (uint8_t i = 0; i < lim; i++) {
                 uint8_t pn = data[i];
-                buf[i] = (pn >= 1 && pn <= 126) ? fp[pn - 1] : 0;
+                if (pn >= 1 && pn <= 126) { buf[n++] = pn; buf[n++] = fp[pn - 1]; }
             }
-            fps_sendBulkSysEx(FPS_PARAM_QUERY_RESP_A, buf, n);
+            fps_sendBulkSysEx(FPS_PARAM_READ_RESP_A, buf, n);
             return;
         }
         case FPS_PARAM_QUERY_B: {
             /* Query paramNrs 128–242 (CC2 range, excluding 16-bit mod targets).
-             * Payload bytes are paramNr - 128 (so all bytes are < 128).
-             * Returns one value per entry in the same order; 0 for out-of-range
-             * or excluded entries (16-bit mod targets 149-154, 167-172). */
+             * Payload bytes are paramNr - 128.
+             * Responds with FPS_PARAM_READ_RESP_B: [paramNr-128, value, ...] pairs.
+             * Out-of-range and excluded paramNrs are omitted from the response. */
             if (len == 0) return;
-            uint8_t buf[120];
-            uint8_t n = len < 120 ? len : 120;
+            uint8_t buf[252];
+            uint8_t n = 0;
+            uint8_t lim = len < 126 ? len : 126;
             const uint8_t *fp = (const uint8_t *)seq_normalKitState.frontPanelParams;
-            for (uint8_t i = 0; i < n; i++) {
+            for (uint8_t i = 0; i < lim; i++) {
                 uint8_t pn = data[i] + 128;
                 if (pn >= 128 && pn <= 242 && !(pn >= 149 && pn <= 154) && !(pn >= 167 && pn <= 172))
-                    buf[i] = fp[pn];
-                else
-                    buf[i] = 0;
+                    { buf[n++] = data[i]; buf[n++] = fp[pn]; }
             }
-            fps_sendBulkSysEx(FPS_PARAM_QUERY_RESP_B, buf, n);
+            fps_sendBulkSysEx(FPS_PARAM_READ_RESP_B, buf, n);
             return;
         }
         case FPS_PARAM_WRITE_A: {

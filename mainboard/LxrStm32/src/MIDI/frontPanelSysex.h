@@ -76,14 +76,14 @@
                                       * payload = [paramNr, ...] raw (all < 128), max 120 entries.
                                       * firmware replies with FPS_PARAM_QUERY_RESP_A, one value per entry
                                       * in the same order.  out-of-range paramNrs return 0. */
-#define FPS_PARAM_QUERY_RESP_A 0x2E  /* outbound: values for a preceding FPS_PARAM_QUERY_A.
-                                      * payload = [value, ...] in the same order as the request. */
+#define FPS_PARAM_QUERY_RESP_A 0x2E  /* outbound (deprecated): values-only response for FPS_PARAM_QUERY_A.
+                                      * superseded by FPS_PARAM_READ_RESP_A (0x33). */
 #define FPS_PARAM_QUERY_B      0x2F  /* inbound: query paramNrs in the range 128–242 (frontPanelParams CC2 range).
                                       * payload = [paramNr - 128, ...] (all < 128), max 120 entries.
                                       * 16-bit mod target paramNrs (149-154, 167-172) are excluded — use
                                       * FPS_MOD_MATRIX_DUMP_REQ for those.  out-of-range entries return 0. */
-#define FPS_PARAM_QUERY_RESP_B 0x30  /* outbound: values for a preceding FPS_PARAM_QUERY_B.
-                                      * payload = [value, ...] in the same order as the request. */
+#define FPS_PARAM_QUERY_RESP_B 0x30  /* outbound (deprecated): values-only response for FPS_PARAM_QUERY_B.
+                                      * superseded by FPS_PARAM_READ_RESP_B (0x34). */
 #define FPS_PARAM_WRITE_A      0x31  /* inbound: write paramNr+value pairs in the CC range (1–126).
                                       * payload = [paramNr, value, paramNr, value, ...] (all bytes < 128).
                                       * max 63 pairs (126 bytes) per message.  out-of-range or excluded
@@ -92,6 +92,12 @@
 #define FPS_PARAM_WRITE_B      0x32  /* inbound: write paramNr+value pairs in the CC2 range (128–242).
                                       * payload = [paramNr-128, value, paramNr-128, value, ...] (all < 128).
                                       * same exclusions and skip behaviour as FPS_PARAM_WRITE_A. */
+#define FPS_PARAM_READ_RESP_A  0x33  /* outbound: paramNr+value pairs in response to FPS_PARAM_QUERY_A.
+                                      * payload = [paramNr, value, paramNr, value, ...] (all bytes < 128).
+                                      * one pair per requested paramNr; out-of-range entries omitted. */
+#define FPS_PARAM_READ_RESP_B  0x34  /* outbound: paramNr+value pairs in response to FPS_PARAM_QUERY_B.
+                                      * payload = [paramNr-128, value, paramNr-128, value, ...] (all < 128).
+                                      * same exclusions as FPS_PARAM_QUERY_B; out-of-range entries omitted. */
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done     */
 
 /* FRONT_GLOB_STATE sub-commands (also used as GLOB_CC sub-commands on the AVR) */
