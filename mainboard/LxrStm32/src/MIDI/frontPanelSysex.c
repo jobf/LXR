@@ -377,7 +377,7 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t *data, uint8_t len)
                 uint8_t pn = params[i];
                 uint8_t val = data[1 + i];
                 if (pn < 128)
-                    frontParser_dispatchMsg(MIDI_CC, pn - 1, val);
+                    frontParser_dispatchMsg(MIDI_CC, pn - 1, val); // check if this shoudl really be - 1, it's probably an error
                 else
                     frontParser_dispatchMsg(FRONT_CC_2, pn - 128, val);
             }
