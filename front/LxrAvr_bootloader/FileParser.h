@@ -29,7 +29,7 @@ struct InfoHeader
 	uint32_t	cortexCodeSize;	//in byte
 };
 
-uint8_t fileParser_parseNextBlock(unsigned long filesize);
+uint8_t fileParser_parseNextBlock(unsigned long filesize, unsigned int bytesRead);
 void fileParser_resetCortex();
 
 #endif /* FILEPARSER_H_ */

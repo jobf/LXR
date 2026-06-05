@@ -139,8 +139,8 @@ int __attribute__((OS_main))
 				while(pos<size)
 				{
 					unsigned int bytesRead;
-					f_read((FIL*)&firmwareFile,(void*)sd_buffer,512,&bytesRead);		
-					fileParser_parseNextBlock(size);
+					f_read((FIL*)&firmwareFile,(void*)sd_buffer,512,&bytesRead);
+					fileParser_parseNextBlock(size, bytesRead);
 					pos+=512;
 				}					
 			}						
@@ -148,7 +148,7 @@ int __attribute__((OS_main))
 	}		
 	
 	//Start normal program
-	/* vor Rücksprung eventuell benutzte Hardware deaktivieren
+	/* vor Rï¿½cksprung eventuell benutzte Hardware deaktivieren
        und Interrupts global deaktivieren, da kein "echter" Reset erfolgt */
  
     cli();

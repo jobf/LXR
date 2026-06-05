@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <util/delay.h>
 #include "Bootloader/BootloaderCommands.h"
-//TODO: contributors für crc !!!
+//TODO: contributors fï¿½r crc !!!
 #include "util/crc16.h"
 #include "dout.h"
 
@@ -97,7 +97,7 @@ void fileParser_resetCortex()
 }
 //------------------------------------------------------------------------
 
-uint8_t fileParser_parseNextBlock(unsigned long filesize)
+uint8_t fileParser_parseNextBlock(unsigned long filesize, unsigned int bytesRead)
 {
 
 	switch(fileParser_parseState)
@@ -126,16 +126,16 @@ uint8_t fileParser_parseNextBlock(unsigned long filesize)
 			}
 		
 		
-			fileParser_bytesRead += 512;
-			
+			fileParser_bytesRead += bytesRead;
+
 			if ((fileParser_bytesRead) >= filesize )
 			{
-				
+
 				lcd_setcursor(0,2);
 				lcd_string("EOF error");
 				while(1);
-			}		
-			
+			}
+
 			fileParser_parseState = AVR_DATA;
 		}			
 		break;
@@ -147,24 +147,21 @@ uint8_t fileParser_parseNextBlock(unsigned long filesize)
 			//program data into flash (512 bytes data to 2 pages a 256 bytes -> mega644 SPM_PAGESIZE = 256
 			
 			
-			for(int i=0; (i<(512/SPM_PAGESIZE)) && (fileParser_bytesRead < (infoHeader.avrCodeSize +  512)); i++ )
+			for(int i=0; (i<(512/SPM_PAGESIZE)) && (fileParser_pagesWritten < infoHeader.avrCodeSize); i++ )
 			{
-				
 				boot_program_page(fileParser_pagesWritten,(uint8_t *)&sd_buffer[0+i*SPM_PAGESIZE]);
-
-				fileParser_bytesRead += SPM_PAGESIZE;
 				fileParser_pagesWritten+=SPM_PAGESIZE;
 			}
-							
-			//increment the byte counter
-			//fileParser_bytesRead += 512
+
+			fileParser_bytesRead += bytesRead;
+
 			if ((fileParser_bytesRead) >= filesize )
 			{
 				 return 0;
-			}				 
-			
+			}
+
 			//check if AVR code end is reached
-			if(fileParser_bytesRead >= (infoHeader.avrCodeSize +  512) )
+			if(fileParser_pagesWritten >= infoHeader.avrCodeSize)
 			{
 				//reset cortex chip
 				lcd_home();
@@ -282,9 +279,9 @@ uint8_t fileParser_parseNextBlock(unsigned long filesize)
 			}	
 			dout_updateOutputs();			
 				
-			fileParser_bytesRead+=512;
+			fileParser_bytesRead+=bytesRead;
 			//send cortex bootloader data
-				
+
 			if ((fileParser_bytesRead) >= filesize )
 			{
 				lcd_clear();
