@@ -297,7 +297,7 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t *data, uint8_t len)
             const uint8_t *fp = (const uint8_t *)seq_normalKitState.frontPanelParams;
             for (uint8_t i = 0; i < lim; i++) {
                 uint8_t pn = data[i];
-                if (pn >= 1 && pn <= 126) { buf[n++] = pn; buf[n++] = fp[pn - 1]; }
+                if (pn >= 1 && pn <= 126) { buf[n++] = pn; buf[n++] = fp[pn]; }
             }
             fps_sendBulkSysEx(FPS_PARAM_READ_RESP_A, buf, n);
             return;
@@ -328,7 +328,7 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t *data, uint8_t len)
                 uint8_t pn  = data[i];
                 uint8_t val = data[i + 1];
                 if (pn >= 1 && pn <= 126)
-                    frontParser_dispatchMsg(MIDI_CC, pn - 1, val);
+                    frontParser_dispatchMsg(MIDI_CC, pn, val);
             }
             return;
         }
