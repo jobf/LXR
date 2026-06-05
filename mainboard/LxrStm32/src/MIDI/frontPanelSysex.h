@@ -84,6 +84,14 @@
                                       * FPS_MOD_MATRIX_DUMP_REQ for those.  out-of-range entries return 0. */
 #define FPS_PARAM_QUERY_RESP_B 0x30  /* outbound: values for a preceding FPS_PARAM_QUERY_B.
                                       * payload = [value, ...] in the same order as the request. */
+#define FPS_PARAM_WRITE_A      0x31  /* inbound: write paramNr+value pairs in the CC range (1–126).
+                                      * payload = [paramNr, value, paramNr, value, ...] (all bytes < 128).
+                                      * max 63 pairs (126 bytes) per message.  out-of-range or excluded
+                                      * paramNrs are silently skipped.  16-bit mod targets (149-154,
+                                      * 167-172) are excluded — use FPS_MOD_MATRIX_DUMP for those. */
+#define FPS_PARAM_WRITE_B      0x32  /* inbound: write paramNr+value pairs in the CC2 range (128–242).
+                                      * payload = [paramNr-128, value, paramNr-128, value, ...] (all < 128).
+                                      * same exclusions and skip behaviour as FPS_PARAM_WRITE_A. */
 #define FPS_STATE_DUMP    0x7F  /* inbound: request state dump; outbound: dump done     */
 
 /* FRONT_GLOB_STATE sub-commands (also used as GLOB_CC sub-commands on the AVR) */

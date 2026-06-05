@@ -319,6 +319,30 @@ void fps_dispatchSysEx(uint8_t cmd, uint8_t *data, uint8_t len)
             fps_sendBulkSysEx(FPS_PARAM_QUERY_RESP_B, buf, n);
             return;
         }
+        case FPS_PARAM_WRITE_A: {
+            /* Write paramNr+value pairs for CC range (paramNrs 1–126).
+             * Payload is interleaved [paramNr, value, ...]; odd-length payloads ignore the trailing byte.
+             * out-of-range paramNrs are silently skipped. */
+            for (uint8_t i = 0; i + 1 < len; i += 2) {
+                uint8_t pn  = data[i];
+                uint8_t val = data[i + 1];
+                if (pn >= 1 && pn <= 126)
+                    frontParser_dispatchMsg(MIDI_CC, pn - 1, val);
+            }
+            return;
+        }
+        case FPS_PARAM_WRITE_B: {
+            /* Write paramNr+value pairs for CC2 range (paramNrs 128–242, excl. 16-bit mod targets).
+             * Payload encodes paramNr as paramNr-128; same interleaved format as FPS_PARAM_WRITE_A.
+             * 16-bit mod targets (149-154, 167-172) are silently skipped. */
+            for (uint8_t i = 0; i + 1 < len; i += 2) {
+                uint8_t pn  = data[i] + 128;
+                uint8_t val = data[i + 1];
+                if (pn >= 128 && pn <= 242 && !(pn >= 149 && pn <= 154) && !(pn >= 167 && pn <= 172))
+                    frontParser_dispatchMsg(FRONT_CC_2, pn - 128, val);
+            }
+            return;
+        }
         case FPS_MOD_MATRIX_DUMP: {
             if (len < 24) return;
             for (uint8_t i = 0; i < 6; i++) {

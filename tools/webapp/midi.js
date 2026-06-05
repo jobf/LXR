@@ -40,6 +40,8 @@ const FPS_PARAM_QUERY_A      = 0x2D;  // inbound: paramNrs 1-126, raw bytes
 const FPS_PARAM_QUERY_RESP_A = 0x2E;  // outbound: values for FPS_PARAM_QUERY_A
 const FPS_PARAM_QUERY_B      = 0x2F;  // inbound: paramNrs 128-242 (excl. 16-bit targets), sent as pn-128
 const FPS_PARAM_QUERY_RESP_B = 0x30;  // outbound: values for FPS_PARAM_QUERY_B
+const FPS_PARAM_WRITE_A     = 0x31;  // inbound: [paramNr, value, ...] for paramNrs 1-126
+const FPS_PARAM_WRITE_B     = 0x32;  // inbound: [paramNr-128, value, ...] for paramNrs 128-242 (excl. 16-bit targets)
 const FPS_STATE_DUMP        = 0x7F;
 
 // Param layout per voice for FPS_VOICE_DUMP — must match firmware fps_sendVoiceDump order.
@@ -343,6 +345,31 @@ class FPSMidi {
     sendVoiceParamQuery(voiceNr) {
         if (voiceNr < 0 || voiceNr > 5) return;
         this.sendParamQuery(VOICE_DUMP_LAYOUTS[voiceNr]);
+    }
+
+    // Write an arbitrary set of paramNr→value pairs to the device.
+    // paramNrs: array of param numbers; values: parallel array of values.
+    // paramNrs 1-126 go via FPS_PARAM_WRITE_A; 128-242 (excl. 16-bit mod targets) via FPS_PARAM_WRITE_B.
+    // 16-bit mod targets (149-154, 167-172) are silently ignored — use sendModMatrixDump for those.
+    sendParamWrite(paramNrs, values) {
+        if (!paramNrs || paramNrs.length === 0) return;
+        const a = [], b = [];
+        for (let i = 0; i < paramNrs.length; i++) {
+            const pn = paramNrs[i], val = values[i] & 0x7F;
+            if (pn >= 1 && pn <= 126) { a.push(pn, val); }
+            else if (pn >= 128 && pn <= 242 &&
+                     !(pn >= 149 && pn <= 154) && !(pn >= 167 && pn <= 172)) {
+                b.push(pn - 128, val);
+            }
+        }
+        if (a.length > 0) this._sendBulk(FPS_PARAM_WRITE_A, a);
+        if (b.length > 0) this._sendBulk(FPS_PARAM_WRITE_B, b);
+    }
+
+    // Convenience: write all params for one voice using the existing layout tables.
+    sendVoiceParamWrite(voiceNr, values) {
+        if (voiceNr < 0 || voiceNr > 5) return;
+        this.sendParamWrite(VOICE_DUMP_LAYOUTS[voiceNr], values);
     }
 
     _parseParamQueryRespA(payload) {

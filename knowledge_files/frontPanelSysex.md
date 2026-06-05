@@ -541,6 +541,26 @@ Payload: `[value, value, ...]` in the same order as the preceding `FPS_PARAM_QUE
 
 ---
 
+### `FPS_PARAM_WRITE_A` — `0x31` — Write range-A params *(inbound)*
+
+Payload: `[paramNr, value, paramNr, value, ...]` — interleaved pairs, all bytes < 128.
+
+Writes params in the CC range (paramNrs 1–126). Max 63 pairs (126 payload bytes) per message.
+Out-of-range paramNrs are silently skipped. 16-bit mod targets (149–154, 167–172) are excluded —
+use `FPS_MOD_MATRIX_DUMP` for those.
+
+---
+
+### `FPS_PARAM_WRITE_B` — `0x32` — Write range-B params *(inbound)*
+
+Payload: `[paramNr-128, value, paramNr-128, value, ...]` — same interleaved format as
+`FPS_PARAM_WRITE_A`, with paramNr encoded as `paramNr - 128` so all bytes remain < 128.
+
+Writes params in the CC2 range (paramNrs 128–242). Same exclusions and skip behaviour as
+`FPS_PARAM_WRITE_A`.
+
+---
+
 ### `FPS_STATE_DUMP` — `0x7F` — State dump
 
 | Direction | `d1` | `d2` | Meaning |
