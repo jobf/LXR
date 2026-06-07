@@ -128,17 +128,17 @@ const PARAMS = {
 
     // --- Pitch ---
     8:  { label: 'Coarse',           voice: 1, group: 'Oscillator' },
-    9:  { label: 'Fine',             voice: 1, group: 'Oscillator' },
+    9:  { label: 'Fine',             voice: 1, group: 'Oscillator', bipolar: true },
     10: { label: 'Coarse',           voice: 2, group: 'Oscillator' },
-    11: { label: 'Fine',             voice: 2, group: 'Oscillator' },
+    11: { label: 'Fine',             voice: 2, group: 'Oscillator', bipolar: true },
     12: { label: 'Coarse',           voice: 3, group: 'Oscillator' },
-    13: { label: 'Fine',             voice: 3, group: 'Oscillator' },
+    13: { label: 'Fine',             voice: 3, group: 'Oscillator', bipolar: true },
     14: { label: 'Coarse',           voice: 4, group: 'Oscillator' },
-    15: { label: 'Fine',             voice: 4, group: 'Oscillator' },
+    15: { label: 'Fine',             voice: 4, group: 'Oscillator', bipolar: true },
     16: { label: 'Coarse',           voice: 5, group: 'Oscillator' },
-    17: { label: 'Fine',             voice: 5, group: 'Oscillator' },
+    17: { label: 'Fine',             voice: 5, group: 'Oscillator', bipolar: true },
     18: { label: 'Coarse',           voice: 6, group: 'Oscillator' },
-    19: { label: 'Fine',             voice: 6, group: 'Oscillator' },
+    19: { label: 'Fine',             voice: 6, group: 'Oscillator', bipolar: true },
 
     // --- Mod / additional waves ---
     20: { label: 'Mod Wave', voice: 1, group: 'Oscillator', type: 'enum', options: OSC_WAVE_OPTIONS },
