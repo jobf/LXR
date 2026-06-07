@@ -706,6 +706,26 @@ void frontPanel_parseData(uint8_t data)
                parameter_values[PAR_P2_VAL] = (uint8_t)((frontParser_midiMsg.data1<<7) | frontParser_midiMsg.data2);
                menu_repaintAll();
             }
+            else if(frontParser_midiMsg.status == CC_LFO_TARGET)
+            {
+               uint8_t lfoNr = frontParser_midiMsg.data1 >> 1;
+               uint8_t val   = (uint8_t)(((frontParser_midiMsg.data1 & 0x01) << 7) | frontParser_midiMsg.data2);
+               if (lfoNr < 6)
+               {
+                  parameter_values[PAR_TARGET_LFO1 + lfoNr] = val;
+                  menu_repaint();
+               }
+            }
+            else if(frontParser_midiMsg.status == CC_VELO_TARGET)
+            {
+               uint8_t veloNr = frontParser_midiMsg.data1 >> 1;
+               uint8_t val    = (uint8_t)(((frontParser_midiMsg.data1 & 0x01) << 7) | frontParser_midiMsg.data2);
+               if (veloNr < 6)
+               {
+                  parameter_values[PAR_VEL_DEST_1 + veloNr] = val;
+                  menu_repaint();
+               }
+            }
             else if(frontParser_midiMsg.status == SEQ_CC)
             {
                switch(frontParser_midiMsg.data1)
