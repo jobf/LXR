@@ -14,5 +14,6 @@ void screensaver_touch();
 void screensaver_check();
 
 extern volatile uint16_t screensaver_timer;
+extern volatile uint8_t screensaver_Active;
 
 #endif /* SCREENSAVER_H_ */

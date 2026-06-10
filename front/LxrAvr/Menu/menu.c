@@ -1589,6 +1589,7 @@ void menu_repaintGeneric()
 // repaint the screen
 void menu_repaint()
 {
+	if (screensaver_Active) return;
 
 	visibleCursor = 0;
 	if(menu_activePage == LOAD_PAGE)
