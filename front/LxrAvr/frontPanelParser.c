@@ -994,6 +994,7 @@ void frontPanel_parseData(uint8_t data)
                // to avoid corrupting morph state during a display-only synchronization.
                parameter_values[frontParser_midiMsg.data1]=frontParser_midiMsg.data2;
                frontParser_restoreCount++;
+               if (!frontParser_restoreActive) menu_repaint();
             }
             else if(frontParser_midiMsg.status == PRF_RESTORE_PARAM_CC2)
             {
@@ -1003,6 +1004,7 @@ void frontPanel_parseData(uint8_t data)
                   parameter_values[paramNr]=frontParser_midiMsg.data2;
                   frontParser_restoreCount++;
                   // RESTORE: Parameters2 mirroring explicitly removed for restore dumps.
+                  if (!frontParser_restoreActive) menu_repaint();
                }
             }
             else if(frontParser_midiMsg.status == PRF_RESTORE_MORPH_CC)

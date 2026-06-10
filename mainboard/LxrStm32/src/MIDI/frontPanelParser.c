@@ -697,10 +697,12 @@ void frontParser_dispatchMsg(uint8_t status, uint8_t d1, uint8_t d2)
     frontParser_midiMsg.data1  = d1;
     frontParser_midiMsg.data2  = d2;
     frontParser_handleMidiMessage();
-    if (status == FRONT_CC_2)
-        frontPanel_send3(PRF_RESTORE_PARAM_CC2, d1, d2);
-    else
-        frontPanel_send3(status, d1, d2);
+    {
+        uint8_t echoStatus = (status == FRONT_CC_2) ? PRF_RESTORE_PARAM_CC2
+                           : (status == MIDI_CC)   ? PRF_RESTORE_PARAM_CC
+                           : status;
+      frontPanel_send3(echoStatus, d1, d2);
+    }
 }
 
 uint8_t frontParser_sysexBuffer[16];
